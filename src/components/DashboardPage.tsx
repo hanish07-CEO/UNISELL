@@ -43,6 +43,14 @@ const PLATFORM_BADGE_STYLE: Record<PlatformCode, { bg: string; color: string; na
   O: { bg: '#3ecf8e', color: '#000000', name: 'ONDC' },
 };
 
+const EmptyChartState: React.FC = () => (
+  <div className="h-full w-full flex flex-col items-center justify-center text-center rounded-lg border border-dashed border-white/10 px-4">
+    <div className="text-2xl opacity-40 mb-1">📈</div>
+    <div className="text-xs text-[#7a7d8a]">No sales data yet.</div>
+    <div className="text-[0.7rem] text-[#7a7d8a]/80">Charts fill in once your store has orders.</div>
+  </div>
+);
+
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   initialScreen = 'overview',
   user,
@@ -52,31 +60,37 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [activeScreen, setActiveScreen] = useState<DashboardScreen>(initialScreen);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // Each account gets its own saved store in this browser.
+  const storeKey = (name: string) => `unisell_${name}:${(user.email || 'guest').toLowerCase()}`;
+  const loadSaved = <T,>(name: string, fallback: T): T => {
+    try {
+      const saved = localStorage.getItem(storeKey(name));
+      return saved ? (JSON.parse(saved) as T) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
+  // 'sample' = demo store with illustrative figures; 'fresh' = the seller's own (empty) store.
+  const [storeMode, setStoreMode] = useState<'sample' | 'fresh'>(() =>
+    loadSaved<'sample' | 'fresh'>('mode', 'sample')
+  );
+  const isFresh = storeMode === 'fresh';
+  const [showStoreModeModal, setShowStoreModeModal] = useState(false);
+
   // Persistent state for products, campaigns, orders, alerts
-  const [products, setProducts] = useState<ProductItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('unisell_products');
-      return saved ? JSON.parse(saved) : INITIAL_PRODUCTS;
-    } catch {
-      return INITIAL_PRODUCTS;
-    }
-  });
-
-  const [campaigns, setCampaigns] = useState<CampaignItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('unisell_campaigns');
-      return saved ? JSON.parse(saved) : INITIAL_CAMPAIGNS;
-    } catch {
-      return INITIAL_CAMPAIGNS;
-    }
-  });
-
-  const [orders] = useState<OrderItem[]>(INITIAL_ORDERS);
-  const [alerts, setAlerts] = useState<AlertItem[]>(INITIAL_ALERTS);
+  const [products, setProducts] = useState<ProductItem[]>(() =>
+    loadSaved('products', isFresh ? [] : INITIAL_PRODUCTS)
+  );
+  const [campaigns, setCampaigns] = useState<CampaignItem[]>(() =>
+    loadSaved('campaigns', isFresh ? [] : INITIAL_CAMPAIGNS)
+  );
+  const [orders, setOrders] = useState<OrderItem[]>(isFresh ? [] : INITIAL_ORDERS);
+  const [alerts, setAlerts] = useState<AlertItem[]>(isFresh ? [] : INITIAL_ALERTS);
 
   useEffect(() => {
     try {
-      localStorage.setItem('unisell_products', JSON.stringify(products));
+      localStorage.setItem(storeKey('products'), JSON.stringify(products));
     } catch {
       // ignore storage errors
     }
@@ -84,11 +98,34 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   useEffect(() => {
     try {
-      localStorage.setItem('unisell_campaigns', JSON.stringify(campaigns));
+      localStorage.setItem(storeKey('campaigns'), JSON.stringify(campaigns));
     } catch {
       // ignore storage errors
     }
   }, [campaigns]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storeKey('mode'), JSON.stringify(storeMode));
+    } catch {
+      // ignore storage errors
+    }
+  }, [storeMode]);
+
+  const switchStoreMode = (next: 'sample' | 'fresh') => {
+    const fresh = next === 'fresh';
+    setStoreMode(next);
+    setProducts(fresh ? [] : INITIAL_PRODUCTS);
+    setCampaigns(fresh ? [] : INITIAL_CAMPAIGNS);
+    setOrders(fresh ? [] : INITIAL_ORDERS);
+    setAlerts(fresh ? [] : INITIAL_ALERTS);
+    setShowStoreModeModal(false);
+    showToast(
+      fresh
+        ? '✨ Fresh store ready. Add your first product with + New Listing.'
+        : '📊 Sample store loaded. Figures are illustrative.'
+    );
+  };
 
   // Period filters for charts
   const [revPeriod, setRevPeriod] = useState<'7D' | '30D' | '90D'>('7D');
@@ -243,7 +280,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const res = await apiFetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, history: historyPayload, storeContext }),
+        body: JSON.stringify({ message: text, history: historyPayload, storeContext, sampleStore: !isFresh }),
         signal: controller.signal,
       });
 
@@ -429,12 +466,55 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </button>
         <div className="font-serif-display text-xl font-bold text-[#c9a84c] tracking-wider flex-1 flex items-center gap-2">
           UNISELL
-          <span
-            title="This dashboard shows a sample store so you can explore UNISELL. Figures are illustrative, not real sales."
-            className="inline-flex items-center gap-1 rounded-full border border-[#f6a623]/40 bg-[#f6a623]/10 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-[#f6a623] whitespace-nowrap font-sans not-italic"
-          >
-            ● Sample data
-          </span>
+          {isFresh ? (
+
+            <button
+
+              type="button"
+
+              onClick={() => setShowStoreModeModal(true)}
+
+              className="font-sans not-italic text-[0.65rem] font-semibold text-[#7a7d8a] hover:text-[#c9a84c] border border-white/10 hover:border-[#c9a84c]/40 rounded-full px-2 py-0.5 bg-transparent cursor-pointer whitespace-nowrap"
+
+            >
+
+              Sample
+
+            </button>
+
+          ) : (
+
+            <>
+
+              <span
+
+                title="This dashboard shows a sample store so you can explore UNISELL. Figures are illustrative, not real sales."
+
+                className="inline-flex items-center gap-1 rounded-full border border-[#f6a623]/40 bg-[#f6a623]/10 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-[#f6a623] whitespace-nowrap font-sans not-italic"
+
+              >
+
+                ● Sample data
+
+              </span>
+
+              <button
+
+                type="button"
+
+                onClick={() => setShowStoreModeModal(true)}
+
+                className="font-sans not-italic text-[0.65rem] font-semibold text-[#c9a84c] border border-[#c9a84c]/40 hover:bg-[#c9a84c]/10 rounded-full px-2 py-0.5 bg-transparent cursor-pointer whitespace-nowrap"
+
+              >
+
+                Fresh
+
+              </button>
+
+            </>
+
+          )}
         </div>
         <button
           type="button"
@@ -600,7 +680,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             { name: 'Flipkart', color: '#2874f0', rev: '₹1.2L', orders: 104, sync: 'Synced 4m ago' },
             { name: 'Meesho', color: '#e94560', rev: '₹82K', orders: 68, sync: 'Synced 5m ago' },
             { name: 'ONDC', color: '#3ecf8e', rev: '₹38K', orders: 27, sync: 'Synced 1m ago' },
-          ].map((plat) => (
+          ]
+            .map((plat) => (isFresh ? { ...plat, rev: '₹0', orders: 0, sync: 'Not connected' } : plat))
+            .map((plat) => (
             <li key={plat.name}>
               <button
                 type="button"
@@ -660,12 +742,55 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               {screenTitleMap[activeScreen].main}{' '}
               <span className="text-[#c9a84c] italic">{screenTitleMap[activeScreen].sub}</span>
             </span>
-            <span
-            title="This dashboard shows a sample store so you can explore UNISELL. Figures are illustrative, not real sales."
-            className="inline-flex items-center gap-1 rounded-full border border-[#f6a623]/40 bg-[#f6a623]/10 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-[#f6a623] whitespace-nowrap font-sans not-italic"
-          >
-            ● Sample data
-          </span>
+            {isFresh ? (
+
+              <button
+
+                type="button"
+
+                onClick={() => setShowStoreModeModal(true)}
+
+                className="font-sans not-italic text-[0.65rem] font-semibold text-[#7a7d8a] hover:text-[#c9a84c] border border-white/10 hover:border-[#c9a84c]/40 rounded-full px-2 py-0.5 bg-transparent cursor-pointer whitespace-nowrap"
+
+              >
+
+                Load sample data
+
+              </button>
+
+            ) : (
+
+              <>
+
+                <span
+
+                  title="This dashboard shows a sample store so you can explore UNISELL. Figures are illustrative, not real sales."
+
+                  className="inline-flex items-center gap-1 rounded-full border border-[#f6a623]/40 bg-[#f6a623]/10 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-[#f6a623] whitespace-nowrap font-sans not-italic"
+
+                >
+
+                  ● Sample data
+
+                </span>
+
+                <button
+
+                  type="button"
+
+                  onClick={() => setShowStoreModeModal(true)}
+
+                  className="font-sans not-italic text-[0.65rem] font-semibold text-[#c9a84c] border border-[#c9a84c]/40 hover:bg-[#c9a84c]/10 rounded-full px-2 py-0.5 bg-transparent cursor-pointer whitespace-nowrap"
+
+                >
+
+                  Start fresh
+
+                </button>
+
+              </>
+
+            )}
           </div>
 
           <div className="flex items-center gap-2 bg-[#161d2e] border border-white/8 rounded-lg px-3 py-1.5 w-[240px]">
@@ -776,33 +901,33 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           {activeScreen === 'overview' && (
             <div className="unisell-fade-up space-y-5">
               {/* KPI Grid */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className={`grid grid-cols-2 lg:grid-cols-4 gap-4 ${isFresh ? 'unisell-kpi-fresh' : ''}`}>
                 {[
                   {
                     icon: '₹',
                     label: 'Total Revenue',
-                    val: '₹4.28L',
+                    val: isFresh ? '₹0' : '₹4.28L',
                     delta: '↑ 18.4%',
                     deltaSub: 'vs last month',
                   },
                   {
                     icon: '📦',
                     label: 'Orders Today',
-                    val: '347',
+                    val: isFresh ? '0' : '347',
                     delta: '↑ 12%',
                     deltaSub: 'vs yesterday',
                   },
                   {
                     icon: '⊞',
                     label: 'Active Listings',
-                    val: '1,284',
+                    val: isFresh ? String(products.filter((p) => p.status === 'live').length) : '1,284',
                     delta: '+42 new',
                     deltaSub: 'this week',
                   },
                   {
                     icon: '✦',
                     label: 'AI Tasks Saved',
-                    val: '9.2K',
+                    val: isFresh ? '0' : '9.2K',
                     delta: '',
                     deltaSub: 'automated',
                   },
@@ -851,7 +976,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     </div>
                   </div>
                   <div className="h-[220px]">
-                    <RevenueLineChart period={revPeriod} />
+                    {isFresh ? <EmptyChartState /> : <RevenueLineChart period={revPeriod} />}
                   </div>
                 </div>
 
@@ -860,7 +985,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Platform Breakdown
                   </div>
                   <div className="h-[160px]">
-                    <PlatformDoughnutChart />
+                    {isFresh ? <EmptyChartState /> : <PlatformDoughnutChart />}
                   </div>
                   <div className="space-y-2 mt-3">
                     {[
@@ -868,7 +993,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       { name: 'Flipkart', color: '#2874f0', pct: 55, val: '₹1.2L', delta: '↑22%', up: true },
                       { name: 'Meesho', color: '#e94560', pct: 38, val: '₹82K', delta: '↓3%', up: false },
                       { name: 'ONDC', color: '#3ecf8e', pct: 18, val: '₹38K', delta: '↑41%', up: true },
-                    ].map((pl) => (
+                    ].filter(() => !isFresh).map((pl) => (
                       <div
                         key={pl.name}
                         className="flex items-center gap-3 px-3 py-2 bg-[#161d2e] rounded-lg border border-white/6"
@@ -1135,14 +1260,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           {activeScreen === 'inventory' && (
             <div className="unisell-fade-up space-y-5">
               {/* KPI Grid */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className={`grid grid-cols-2 lg:grid-cols-4 gap-4 ${isFresh ? 'unisell-kpi-fresh' : ''}`}>
                 <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 relative">
                   <div className="absolute top-4 right-4 text-2xl opacity-30">📦</div>
                   <div className="font-mono-code text-[0.68rem] text-[#7a7d8a] uppercase">
                     Total SKUs
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    {277 + products.length}
+                    {(isFresh ? 0 : 277) + products.length}
                   </div>
                   <div className="text-xs text-[#3ecf8e]">
                     ↑ 12 <span className="text-[#7a7d8a]">this month</span>
@@ -1155,7 +1280,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Low Stock
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#f6a623] my-1.5 font-mono-code">
-                    {10 + lowStockCount}
+                    {(isFresh ? 0 : 10) + lowStockCount}
                   </div>
                   <div className="text-xs text-[#f6a623]">Action needed</div>
                 </div>
@@ -1166,7 +1291,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Out of Stock
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#f56565] my-1.5 font-mono-code">
-                    {2 + outOfStockCount}
+                    {(isFresh ? 0 : 2) + outOfStockCount}
                   </div>
                   <div className="text-xs text-[#f56565]">↑ 1 today</div>
                 </div>
@@ -1177,7 +1302,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     AI Reorders
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#3ecf8e] my-1.5 font-mono-code">
-                    8
+                    {isFresh ? '0' : '8'}
                   </div>
                   <div className="text-xs text-[#7a7d8a]">auto-triggered</div>
                 </div>
@@ -1281,7 +1406,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     🤖 AI Demand Forecasts
                   </div>
                   <div className="space-y-2.5">
-                    {INITIAL_FORECASTS.map((fc) => (
+                    {(isFresh ? [] : INITIAL_FORECASTS).map((fc) => (
                       <div
                         key={fc.id}
                         className="p-3.5 bg-[#161d2e] rounded-lg border-l-[3px]"
@@ -1309,7 +1434,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   Stock Movement — Last 30 Days
                 </div>
                 <div className="h-[180px]">
-                  <StockMovementBarChart />
+                  {isFresh ? <EmptyChartState /> : <StockMovementBarChart />}
                 </div>
               </div>
             </div>
@@ -1319,14 +1444,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           {activeScreen === 'analytics' && (
             <div className="unisell-fade-up space-y-5">
               {/* KPI Grid */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className={`grid grid-cols-2 lg:grid-cols-4 gap-4 ${isFresh ? 'unisell-kpi-fresh' : ''}`}>
                 <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 relative">
                   <div className="absolute top-4 right-4 text-2xl opacity-30">₹</div>
                   <div className="font-mono-code text-[0.68rem] text-[#7a7d8a] uppercase">
                     Monthly Revenue
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    ₹18.4L
+                    {isFresh ? '₹0' : '₹18.4L'}
                   </div>
                   <div className="text-xs text-[#3ecf8e]">
                     ↑ 24% <span className="text-[#7a7d8a]">YoY</span>
@@ -1339,7 +1464,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Profit Margin
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    28.4%
+                    {isFresh ? '—' : '28.4%'}
                   </div>
                   <div className="text-xs text-[#3ecf8e]">↑ 3.2pp</div>
                 </div>
@@ -1350,7 +1475,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Return Rate
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#3ecf8e] my-1.5 font-mono-code">
-                    4.2%
+                    {isFresh ? '—' : '4.2%'}
                   </div>
                   <div className="text-xs text-[#3ecf8e]">
                     ↓ 1.1% <span className="text-[#7a7d8a]">improved</span>
@@ -1363,7 +1488,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Avg ROAS
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    4.2x
+                    {isFresh ? '—' : '4.2x'}
                   </div>
                   <div className="text-xs text-[#3ecf8e]">
                     ↑ 25% <span className="text-[#7a7d8a]">AI optimised</span>
@@ -1395,7 +1520,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     </div>
                   </div>
                   <div className="h-[250px]">
-                    <PlatformSalesBarChart period={salesPeriod} />
+                    {isFresh ? <EmptyChartState /> : <PlatformSalesBarChart period={salesPeriod} />}
                   </div>
                 </div>
 
@@ -1404,7 +1529,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Category Revenue Split
                   </div>
                   <div className="h-[250px]">
-                    <CategoryDoughnutChart />
+                    {isFresh ? <EmptyChartState /> : <CategoryDoughnutChart />}
                   </div>
                 </div>
               </div>
@@ -1451,7 +1576,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         cat: 'Bottom Wear · Meesho + ONDC',
                         rev: '₹78K',
                       },
-                    ].map((tp) => (
+                    ].filter(() => !isFresh).map((tp) => (
                       <div
                         key={tp.rank}
                         className="flex items-center gap-3 px-3.5 py-2.5 bg-[#161d2e] rounded-lg"
@@ -1475,7 +1600,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     AI Campaign Performance
                   </div>
                   <div className="h-[230px]">
-                    <CampaignPerformanceChart />
+                    {isFresh ? <EmptyChartState /> : <CampaignPerformanceChart />}
                   </div>
                 </div>
               </div>
@@ -1486,14 +1611,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           {activeScreen === 'campaigns' && (
             <div className="unisell-fade-up space-y-5">
               {/* KPI Grid */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className={`grid grid-cols-2 lg:grid-cols-4 gap-4 ${isFresh ? 'unisell-kpi-fresh' : ''}`}>
                 <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 relative">
                   <div className="absolute top-4 right-4 text-2xl opacity-30">📣</div>
                   <div className="font-mono-code text-[0.68rem] text-[#7a7d8a] uppercase">
                     Active Campaigns
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    {2 + campaigns.filter((c) => c.status === 'Live').length}
+                    {(isFresh ? 0 : 2) + campaigns.filter((c) => c.status === 'Live').length}
                   </div>
                   <div className="text-xs text-[#3ecf8e]">↑ 2 new</div>
                 </div>
@@ -1504,7 +1629,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Total Ad Spend
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    ₹64K
+                    {isFresh ? '₹0' : '₹64K'}
                   </div>
                   <div className="text-xs text-[#7a7d8a]">this month</div>
                 </div>
@@ -1515,7 +1640,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Avg ROAS
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#3ecf8e] my-1.5 font-mono-code">
-                    4.2x
+                    {isFresh ? '—' : '4.2x'}
                   </div>
                   <div className="text-xs text-[#3ecf8e]">
                     ↑ 25% <span className="text-[#7a7d8a]">AI boost</span>
@@ -1528,7 +1653,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Revenue from Ads
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    ₹2.7L
+                    {isFresh ? '₹0' : '₹2.7L'}
                   </div>
                   <div className="text-xs text-[#3ecf8e]">↑ 18%</div>
                 </div>
@@ -1683,7 +1808,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         prompt:
                           'Flipkart Big Billion Days is next month. Help me plan a campaign strategy for my ethnic wear store. Which products to push, what budget, and what ad types?',
                       },
-                    ].map((sug, idx) => (
+                    ].filter(() => !isFresh).map((sug, idx) => (
                       <div
                         key={idx}
                         className="p-3.5 bg-[#161d2e] rounded-lg border-l-[3px] border-[#c9a84c]"
@@ -1709,7 +1834,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     ROAS Trend — Last 4 Weeks
                   </div>
                   <div className="h-[200px]">
-                    <RoasTrendChart />
+                    {isFresh ? <EmptyChartState /> : <RoasTrendChart />}
                   </div>
                 </div>
 
@@ -1724,7 +1849,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       { name: 'Meesho', color: '#e94560', spend: '₹8K', pct: 30, roas: '3.2x', good: false },
                       { name: 'ONDC', color: '#3ecf8e', spend: '₹5K', pct: 18, roas: '2.8x', good: false },
                       { name: 'Meta Ads', color: '#f6a623', spend: '₹11K', pct: 42, roas: '3.8x', good: true },
-                    ].map((ad) => (
+                    ].filter(() => !isFresh).map((ad) => (
                       <div
                         key={ad.name}
                         className="flex items-center gap-3 px-3.5 py-2.5 bg-[#161d2e] rounded-lg"
@@ -2274,6 +2399,52 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             >
               ⟳ Force Sync Now
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: SWITCH BETWEEN SAMPLE AND FRESH STORE */}
+      {showStoreModeModal && (
+        <div
+          onClick={() => setShowStoreModeModal(false)}
+          className="fixed inset-0 bg-[#090d18]/85 backdrop-blur-md flex items-center justify-center z-[1000] p-4"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#0f1420] border border-[#c9a84c]/30 rounded-2xl p-6 w-full max-w-[420px] shadow-2xl"
+          >
+            <div className="font-serif-display text-2xl font-bold text-[#c9a84c] mb-2">
+              {isFresh ? 'Load the sample store?' : 'Start with a fresh store?'}
+            </div>
+            <p className="text-sm text-[#a8aab8] leading-relaxed mb-5">
+              {isFresh
+                ? 'This replaces your products and campaigns with the sample store, so you can explore every feature with example data.'
+                : 'This clears the sample products, orders and campaigns so you can add your own. You can load the sample store again at any time.'}
+              {!isFresh || products.length === 0 ? '' : ' Your current products will be removed.'}
+            </p>
+            {isFresh && products.length > 0 && (
+              <p className="text-xs text-[#f6a623] mb-4">
+                ⚠ Your {products.length} product{products.length === 1 ? '' : 's'} will be replaced.
+              </p>
+            )}
+            <div className="flex gap-2.5 justify-end">
+              <button
+                type="button"
+                onClick={() => setShowStoreModeModal(false)}
+                className="px-4 py-2 rounded-lg text-sm text-[#7a7d8a] hover:text-[#e8e6e0] bg-[#161d2e] border border-white/8 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => switchStoreMode(isFresh ? 'sample' : 'fresh')}
+                className="px-4 py-2 rounded-lg text-sm font-bold text-[#090d18] bg-[#c9a84c] hover:bg-[#e8c97a] border-none cursor-pointer"
+              >
+                {isFresh ? 'Load sample data' : 'Start fresh'}
+              </button>
+            </div>
           </div>
         </div>
       )}

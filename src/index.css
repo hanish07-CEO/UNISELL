@@ -418,3 +418,8 @@ body {
   animation-play-state: paused;
 }
 
+
+/* Fresh store: KPI cards show real values only, without sample trend text */
+.unisell-kpi-fresh .text-xs {
+  visibility: hidden;
+}

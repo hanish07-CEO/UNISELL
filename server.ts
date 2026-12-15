@@ -15,6 +15,10 @@ Store stats: Monthly Revenue ₹4.28L (+18.4% MoM), 347 orders today, 1,284 list
 SKUs: Banarasi Silk Saree SAR-BNR-001 (₹4,299, 4 left LOW STOCK), Handloom Chanderi Dupatta DUP-CHA-004 (₹1,299, 0 left OUT OF STOCK, 12 pending orders), Bridal Lehenga Choli Set LEH-BRI-005 (₹7,499, 18 left), Cotton Anarkali Kurta KUR-ANK-002 (₹1,299, 142 in stock), Woollen Shawl SHA-KSH-006 (₹2,899, 6 left).
 Reply concisely (under 110 words) with Indian Rupees (₹) and actionable bullets.`;
 
+const FRESH_STORE_CONTEXT = `You are UNISELL AI Assistant for an Indian seller who manages listings across Amazon India, Flipkart, Meesho and ONDC from UNISELL.
+Their store is new: use only the live store state given below and never invent sales, orders or revenue figures.
+Reply concisely (under 110 words) with Indian Rupees (₹) and actionable bullets.`;
+
 function generateSmartFallback(message: string, storeContext?: string): string {
   const lower = message.toLowerCase();
 
@@ -220,6 +224,9 @@ async function startServer() {
       return;
     }
     const message: string = body.message;
+    // Dashboards in "fresh store" mode send sampleStore: false; everything else gets the demo store.
+    const useSampleStore = body.sampleStore !== false;
+    const systemContext = useSampleStore ? COMPACT_STORE_CONTEXT : FRESH_STORE_CONTEXT;
     const history = cleanHistory(body.history);
     const storeContext =
       typeof body.storeContext === 'string' ? body.storeContext.slice(0, MAX_CONTEXT_CHARS) : undefined;
@@ -244,7 +251,7 @@ async function startServer() {
           .map((h) => `${h.role}: ${h.content}`)
           .join('\n');
 
-        const compactPrompt = `${COMPACT_STORE_CONTEXT}\n${
+        const compactPrompt = `${systemContext}\n${
           storeContext ? `Live state: ${storeContext}\n` : ''
         }${recentTurns ? `Recent chat:\n${recentTurns}\n` : ''}Seller question: ${message}`;
 
@@ -283,7 +290,10 @@ async function startServer() {
               model: 'llama-3.3-70b-versatile',
               max_tokens: 450,
               messages: [
-                { role: 'system', content: COMPACT_STORE_CONTEXT },
+                {
+                  role: 'system',
+                  content: storeContext ? `${systemContext}\nLive state: ${storeContext}` : systemContext,
+                },
                 ...history,
                 { role: 'user', content: message },
               ],
@@ -305,6 +315,15 @@ async function startServer() {
     }
 
     // 3. Instant Store Intelligence Engine Fallback
+    if (!useSampleStore) {
+      res.json({
+        reply:
+          "⚠️ The live AI is unavailable right now, so I can't analyse your store at the moment. Please try again in a minute.",
+        source: 'fallback',
+      });
+      return;
+    }
+
     // Scripted reply: label it so it's never mistaken for live AI analysis.
     res.json({
       reply: `${generateSmartFallback(message, storeContext)}\n\n_⚠️ Sample reply (live AI is unavailable right now). Figures are from the demo store._`,
