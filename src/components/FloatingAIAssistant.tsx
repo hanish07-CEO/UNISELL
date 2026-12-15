@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { apiFetch } from '../lib/firebase';
 import { ChatMessage } from '../types';
 
 export function renderFormattedAIText(text: string): React.ReactNode {
@@ -89,7 +90,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
           content: m.text,
         }));
 
-      const res = await fetch('/api/chat', {
+      const res = await apiFetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: text, history: historyPayload }),
@@ -98,6 +99,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
 
       const data = await res.json();
       const reply =
+        data.error ||
         data.reply ||
         'I have analyzed your multi-channel store metrics across Amazon, Flipkart, Meesho & ONDC.';
 

@@ -10,6 +10,7 @@ import { AuthPage } from './components/AuthPage';
 import { DashboardPage } from './components/DashboardPage';
 import { OfflinePage } from './components/OfflinePage';
 import { EngagementEffects } from './components/EngagementEffects';
+import { watchAuth, toUserProfile, logout } from './lib/firebase';
 
 const DEFAULT_USER: UserProfile = {
   name: 'Rahul Mehta',
@@ -54,6 +55,16 @@ export default function App() {
     }
   }, [user]);
 
+  // Keep the profile in sync with the real Firebase session (no-op in demo mode).
+  useEffect(() => {
+    return watchAuth((fbUser) => {
+      if (fbUser) {
+        setUser(toUserProfile(fbUser));
+        setPage((p) => (p === 'login' ? 'dashboard' : p));
+      }
+    });
+  }, []);
+
   const handleNavigate = (
     nextPage: PageView,
     options?: { tab?: 'si' | 'reg'; screen?: DashboardScreen }
@@ -74,6 +85,13 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    logout().catch(() => {});
+    try {
+      localStorage.removeItem('unisell_user');
+    } catch {
+      // ignore storage errors
+    }
+    setUser(DEFAULT_USER);
     setPage('landing');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

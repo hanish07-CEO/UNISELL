@@ -4,6 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+import type { Request, Response, NextFunction } from 'express';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -109,22 +111,118 @@ async function callGeminiWithTimeout<T>(promise: Promise<T>, timeoutMs: number):
   });
 }
 
+// ---------------------------------------------------------------------------
+// Auth: verify Firebase ID tokens using Google's public keys (no service account needed).
+// ---------------------------------------------------------------------------
+const FIREBASE_PROJECT_ID =
+  process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '';
+const firebaseJwks = createRemoteJWKSet(
+  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
+);
+
+interface AuthedRequest extends Request {
+  uid?: string;
+}
+
+async function identifyUser(req: AuthedRequest, _res: Response, next: NextFunction) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  if (token && FIREBASE_PROJECT_ID) {
+    try {
+      const { payload } = await jwtVerify(token, firebaseJwks, {
+        issuer: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
+        audience: FIREBASE_PROJECT_ID,
+      });
+      if (typeof payload.sub === 'string' && payload.sub) req.uid = payload.sub;
+    } catch {
+      // Invalid or expired token: treat as a guest.
+    }
+  }
+  next();
+}
+
+// ---------------------------------------------------------------------------
+// Rate limiting (in memory; fine for a single Render instance).
+// Guests (demo mode) get a small allowance; signed-in sellers get more.
+// ---------------------------------------------------------------------------
+const WINDOW_MS = 10 * 60 * 1000;
+const GUEST_LIMIT = 8;
+const USER_LIMIT = 40;
+const hits = new Map<string, { count: number; resetAt: number }>();
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of hits) if (entry.resetAt <= now) hits.delete(key);
+}, WINDOW_MS).unref();
+
+function rateLimit(req: AuthedRequest, res: Response, next: NextFunction) {
+  const key = req.uid ? `u:${req.uid}` : `ip:${req.ip}`;
+  const limit = req.uid ? USER_LIMIT : GUEST_LIMIT;
+  const now = Date.now();
+  const entry = hits.get(key);
+  if (!entry || entry.resetAt <= now) {
+    hits.set(key, { count: 1, resetAt: now + WINDOW_MS });
+    return next();
+  }
+  if (entry.count >= limit) {
+    const retryAfter = Math.ceil((entry.resetAt - now) / 1000);
+    res.setHeader('Retry-After', String(retryAfter));
+    res.status(429).json({
+      error: req.uid
+        ? `You've reached the AI limit for now. Please try again in ${Math.ceil(retryAfter / 60)} min.`
+        : 'Demo AI limit reached. Sign in for more AI requests, or try again in a few minutes.',
+    });
+    return;
+  }
+  entry.count++;
+  next();
+}
+
+const MAX_MESSAGE_CHARS = 1000;
+const MAX_CONTEXT_CHARS = 1500;
+
+function cleanHistory(history: unknown) {
+  if (!Array.isArray(history)) return [];
+  return history
+    .slice(-6)
+    .filter(
+      (h): h is { role: string; content: string } =>
+        !!h && typeof h === 'object' && typeof (h as { content?: unknown }).content === 'string'
+    )
+    .map((h) => ({
+      role: h.role === 'assistant' ? 'assistant' : 'user',
+      content: h.content.slice(0, MAX_MESSAGE_CHARS),
+    }));
+}
+
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
-  app.use(express.json());
+  // Render sits behind a proxy; this makes req.ip the real visitor IP for rate limiting.
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '32kb' }));
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', app: 'UNISELL React + TypeScript' });
   });
 
+  app.use('/api', identifyUser, rateLimit);
+
   app.post('/api/chat', async (req, res) => {
-    const { message, history = [], storeContext } = req.body || {};
-    if (!message || typeof message !== 'string') {
+    const body = req.body || {};
+    if (!body.message || typeof body.message !== 'string') {
       res.status(400).json({ error: 'Message is required' });
       return;
     }
+    if (body.message.length > MAX_MESSAGE_CHARS) {
+      res.status(400).json({ error: `Message is too long (max ${MAX_MESSAGE_CHARS} characters).` });
+      return;
+    }
+    const message: string = body.message;
+    const history = cleanHistory(body.history);
+    const storeContext =
+      typeof body.storeContext === 'string' ? body.storeContext.slice(0, MAX_CONTEXT_CHARS) : undefined;
 
     const geminiKey = process.env.GEMINI_API_KEY;
     const groqKey = process.env.GROQ_API_KEY;
@@ -141,15 +239,10 @@ async function startServer() {
           },
         });
 
-        const recentTurns = Array.isArray(history)
-          ? history
-              .slice(-4)
-              .map(
-                (h: { role?: string; content?: string }) =>
-                  `${h.role || 'user'}: ${h.content || ''}`
-              )
-              .join('\n')
-          : '';
+        const recentTurns = history
+          .slice(-4)
+          .map((h) => `${h.role}: ${h.content}`)
+          .join('\n');
 
         const compactPrompt = `${COMPACT_STORE_CONTEXT}\n${
           storeContext ? `Live state: ${storeContext}\n` : ''
@@ -191,7 +284,7 @@ async function startServer() {
               max_tokens: 450,
               messages: [
                 { role: 'system', content: COMPACT_STORE_CONTEXT },
-                ...(Array.isArray(history) ? history.slice(-6) : []),
+                ...history,
                 { role: 'user', content: message },
               ],
             }),
@@ -212,12 +305,17 @@ async function startServer() {
     }
 
     // 3. Instant Store Intelligence Engine Fallback
-    res.json({ reply: generateSmartFallback(message, storeContext), source: 'fallback' });
+    // Scripted reply: label it so it's never mistaken for live AI analysis.
+    res.json({
+      reply: `${generateSmartFallback(message, storeContext)}\n\n_⚠️ Sample reply (live AI is unavailable right now). Figures are from the demo store._`,
+      source: 'fallback',
+    });
   });
 
   app.post('/api/ai-optimize-listing', async (req, res) => {
-    const { title = '', category = 'Ethnic Wear', price = '1599' } = req.body || {};
-    const cleanTitle = String(title).trim() || 'Handcrafted Ethnic Wear';
+    const { title = '', category: rawCategory = 'Ethnic Wear', price = '1599' } = req.body || {};
+    const category = String(rawCategory).slice(0, 60);
+    const cleanTitle = String(title).trim().slice(0, 200) || 'Handcrafted Ethnic Wear';
     const basePrice = Math.max(99, parseInt(String(price), 10) || 1599);
 
     const fallbackResult = {

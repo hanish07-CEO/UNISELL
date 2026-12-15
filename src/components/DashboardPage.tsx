@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { apiFetch } from '../lib/firebase';
 import {
   PageView,
   DashboardScreen,
@@ -169,7 +170,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     if (aiListingLoading) return;
     setAiListingLoading(true);
     try {
-      const res = await fetch('/api/ai-optimize-listing', {
+      const res = await apiFetch('/api/ai-optimize-listing', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -239,7 +240,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         products.filter((p) => p.stock === 0).map((p) => p.name).join(', ') || 'None'
       }. Live campaigns: ${campaigns.filter((c) => c.status === 'Live').length}.`;
 
-      const res = await fetch('/api/chat', {
+      const res = await apiFetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: text, history: historyPayload, storeContext }),

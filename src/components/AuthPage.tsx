@@ -1,5 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { PageView, UserProfile } from '../types';
+import {
+  isFirebaseConfigured,
+  signInEmail,
+  registerEmail,
+  signInGoogle,
+  resetPassword,
+  toUserProfile,
+  friendlyAuthError,
+} from '../lib/firebase';
 
 interface AuthPageProps {
   initialTab?: 'si' | 'reg';
@@ -21,8 +30,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   }, [initialTab]);
 
   // Sign In fields
-  const [siEmail, setSiEmail] = useState('rahul@mehtaethnic.in');
-  const [siPw, setSiPw] = useState('••••••••••');
+  const [siEmail, setSiEmail] = useState(isFirebaseConfigured ? '' : 'rahul@mehtaethnic.in');
+  const [siPw, setSiPw] = useState(isFirebaseConfigured ? '' : '••••••••••');
   const [showSiPw, setShowSiPw] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [siError, setSiError] = useState('');
@@ -87,6 +96,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
 
     setSiLoading(true);
+    if (isFirebaseConfigured) {
+      signInEmail(trimmedEmail, siPw, rememberMe)
+        .then((u) => triggerSuccessRedirect(toUserProfile(u)))
+        .catch((err) => setSiError(friendlyAuthError(err)))
+        .finally(() => setSiLoading(false));
+      return;
+    }
+    // Demo mode (no Firebase config): keep the old sample-store behaviour.
     setTimeout(() => {
       setSiLoading(false);
       const savedName =
@@ -129,6 +146,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
 
     setRegLoading(true);
+    if (isFirebaseConfigured) {
+      registerEmail(email, rPw, `${fn} ${ln}`, rBiz.trim())
+        .then(() => setAuthViewState('verify'))
+        .catch((err) => setRegError(friendlyAuthError(err)))
+        .finally(() => setRegLoading(false));
+      return;
+    }
     setTimeout(() => {
       setRegLoading(false);
       setAuthViewState('verify');
@@ -138,6 +162,24 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const handleSocialAuth = (provider: 'Google' | 'Facebook') => {
     setSiError('');
     setRegError('');
+    if (isFirebaseConfigured) {
+      if (provider === 'Facebook') {
+        const msg = 'Facebook login is coming soon. Please use Google or email for now.';
+        setSiError(msg);
+        setRegError(msg);
+        return;
+      }
+      setSiLoading(true);
+      signInGoogle()
+        .then((u) => triggerSuccessRedirect(toUserProfile(u)))
+        .catch((err) => {
+          const msg = friendlyAuthError(err);
+          setSiError(msg);
+          setRegError(msg);
+        })
+        .finally(() => setSiLoading(false));
+      return;
+    }
     setSiLoading(true);
     setTimeout(() => {
       setSiLoading(false);
@@ -160,6 +202,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       return;
     }
     setForgotLoading(true);
+    if (isFirebaseConfigured) {
+      resetPassword(email)
+        // Show the same confirmation whether or not the account exists,
+        // so the form can't be used to check which emails are registered.
+        .catch((err) => {
+          const code = (err as { code?: string })?.code;
+          if (code !== 'auth/user-not-found') throw err;
+        })
+        .then(() => setForgotStep(2))
+        .catch((err) => setForgotError(friendlyAuthError(err)))
+        .finally(() => setForgotLoading(false));
+      return;
+    }
     setTimeout(() => {
       setForgotLoading(false);
       setForgotStep(2);
@@ -656,11 +711,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 type="button"
                 onClick={() =>
                   triggerSuccessRedirect({
-                    name: `${rFN.trim()} ${rLN.trim()}`.trim() || 'Rahul Mehta',
+                    name: `${rFN.trim()} ${rLN.trim()}`.trim() || (isFirebaseConfigured ? 'Seller' : 'Rahul Mehta'),
                     email: rEmail.trim(),
-                    businessName: rBiz.trim() || 'Mehta Ethnic House',
-                    plan: 'Pragati Plan',
-                    emailVerified: true,
+                    businessName: rBiz.trim() || (isFirebaseConfigured ? 'My Store' : 'Mehta Ethnic House'),
+                    plan: isFirebaseConfigured ? 'Free Plan' : 'Pragati Plan',
+                    emailVerified: !isFirebaseConfigured,
                   })
                 }
                 className="w-full py-3.5 rounded-lg font-bold text-sm text-[#090d18] bg-[#c9a84c] hover:bg-[#e8c97a] transition-all cursor-pointer border-none mb-3"
