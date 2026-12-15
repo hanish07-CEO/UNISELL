@@ -276,6 +276,10 @@ async function startServer() {
       }
     }
 
+    if (!groqKey && !(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY')) {
+      console.warn('No AI key configured (GEMINI_API_KEY / GROQ_API_KEY): using fallback replies.');
+    }
+
     // 2. Secondary (for Render deployments with GROQ_API_KEY configured)
     if (groqKey) {
       try {
@@ -303,7 +307,15 @@ async function startServer() {
         );
         const groqData = (await groqRes.json()) as {
           choices?: Array<{ message?: { content?: string } }>;
+          error?: { message?: string; code?: string };
         };
+        if (!groqRes.ok) {
+          console.warn(
+            `Groq API error ${groqRes.status}:`,
+            groqData?.error?.code || '',
+            groqData?.error?.message || ''
+          );
+        }
         const groqReply = groqData?.choices?.[0]?.message?.content?.trim();
         if (groqReply) {
           res.json({ reply: groqReply, source: 'groq' });
