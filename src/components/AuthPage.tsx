@@ -30,8 +30,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   }, [initialTab]);
 
   // Sign In fields
-  const [siEmail, setSiEmail] = useState(isFirebaseConfigured ? '' : 'rahul@mehtaethnic.in');
-  const [siPw, setSiPw] = useState(isFirebaseConfigured ? '' : '••••••••••');
+  const [siEmail, setSiEmail] = useState('');
+  const [siPw, setSiPw] = useState('');
   const [showSiPw, setShowSiPw] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [siError, setSiError] = useState('');
