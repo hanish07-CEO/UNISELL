@@ -280,49 +280,66 @@ async function startServer() {
       console.warn('No AI key configured (GEMINI_API_KEY / GROQ_API_KEY): using fallback replies.');
     }
 
-    // 2. Secondary (for Render deployments with GROQ_API_KEY configured)
+    // 2. Secondary (for Render deployments with GROQ_API_KEY configured).
+    // Tries GROQ_MODEL (if set), then current Groq models; skips a model Groq no longer serves.
     if (groqKey) {
-      try {
-        const groqRes = await callGeminiWithTimeout(
-          fetch('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${groqKey}`,
-            },
-            body: JSON.stringify({
-              model: 'llama-3.3-70b-versatile',
-              max_tokens: 450,
-              messages: [
-                {
-                  role: 'system',
-                  content: storeContext ? `${systemContext}\nLive state: ${storeContext}` : systemContext,
-                },
-                ...history,
-                { role: 'user', content: message },
-              ],
+      const groqModels = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'].filter(
+        (m, i, all): m is string => !!m && all.indexOf(m) === i
+      );
+      for (const model of groqModels) {
+        try {
+          const isReasoningModel = model.startsWith('openai/gpt-oss');
+          const groqRes = await callGeminiWithTimeout(
+            fetch('https://api.groq.com/openai/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${groqKey}`,
+              },
+              body: JSON.stringify({
+                model,
+                // Reasoning models spend tokens thinking before they answer, so allow more room.
+                max_tokens: isReasoningModel ? 1200 : 450,
+                ...(isReasoningModel ? { reasoning_effort: 'low' } : {}),
+                messages: [
+                  {
+                    role: 'system',
+                    content: storeContext ? `${systemContext}\nLive state: ${storeContext}` : systemContext,
+                  },
+                  ...history,
+                  { role: 'user', content: message },
+                ],
+              }),
             }),
-          }),
-          6000
-        );
-        const groqData = (await groqRes.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-          error?: { message?: string; code?: string };
-        };
-        if (!groqRes.ok) {
-          console.warn(
-            `Groq API error ${groqRes.status}:`,
-            groqData?.error?.code || '',
-            groqData?.error?.message || ''
+            9000
           );
+          const groqData = (await groqRes.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+            error?: { message?: string; code?: string };
+          };
+          if (!groqRes.ok) {
+            console.warn(
+              `Groq API error ${groqRes.status} (${model}):`,
+              groqData?.error?.code || '',
+              groqData?.error?.message || ''
+            );
+            // Only move on to the next model when this one is unavailable; other errors
+            // (bad key, rate limit) would fail the same way on every model.
+            if (groqRes.status === 404 || groqData?.error?.code === 'model_not_found' || groqRes.status === 400) {
+              continue;
+            }
+            break;
+          }
+          const groqReply = groqData?.choices?.[0]?.message?.content?.trim();
+          if (groqReply) {
+            res.json({ reply: groqReply, source: 'groq' });
+            return;
+          }
+          console.warn(`Groq returned an empty reply (${model}).`);
+        } catch (err) {
+          console.warn(`Groq API fallback error (${model}):`, (err as Error)?.message);
+          break;
         }
-        const groqReply = groqData?.choices?.[0]?.message?.content?.trim();
-        if (groqReply) {
-          res.json({ reply: groqReply, source: 'groq' });
-          return;
-        }
-      } catch (err) {
-        console.warn('Groq API fallback error:', (err as Error)?.message);
       }
     }
 
