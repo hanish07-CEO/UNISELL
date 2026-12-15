@@ -427,8 +427,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         >
           ☰
         </button>
-        <div className="font-serif-display text-xl font-bold text-[#c9a84c] tracking-wider flex-1">
+        <div className="font-serif-display text-xl font-bold text-[#c9a84c] tracking-wider flex-1 flex items-center gap-2">
           UNISELL
+          <span
+            title="This dashboard shows a sample store so you can explore UNISELL. Figures are illustrative, not real sales."
+            className="inline-flex items-center gap-1 rounded-full border border-[#f6a623]/40 bg-[#f6a623]/10 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-[#f6a623] whitespace-nowrap font-sans not-italic"
+          >
+            ● Sample data
+          </span>
         </div>
         <button
           type="button"
@@ -649,9 +655,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       <div className="flex-1 flex flex-col h-screen overflow-hidden pt-[52px] md:pt-0">
         {/* DESKTOP TOPBAR */}
         <header className="hidden md:flex h-[56px] shrink-0 bg-[#0f1420] border-b border-white/6 items-center px-6 gap-4">
-          <div className="font-serif-display text-xl font-bold flex-1">
-            {screenTitleMap[activeScreen].main}{' '}
-            <span className="text-[#c9a84c] italic">{screenTitleMap[activeScreen].sub}</span>
+          <div className="font-serif-display text-xl font-bold flex-1 flex items-center gap-3">
+            <span>
+              {screenTitleMap[activeScreen].main}{' '}
+              <span className="text-[#c9a84c] italic">{screenTitleMap[activeScreen].sub}</span>
+            </span>
+            <span
+            title="This dashboard shows a sample store so you can explore UNISELL. Figures are illustrative, not real sales."
+            className="inline-flex items-center gap-1 rounded-full border border-[#f6a623]/40 bg-[#f6a623]/10 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-[#f6a623] whitespace-nowrap font-sans not-italic"
+          >
+            ● Sample data
+          </span>
           </div>
 
           <div className="flex items-center gap-2 bg-[#161d2e] border border-white/8 rounded-lg px-3 py-1.5 w-[240px]">
@@ -679,7 +693,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="flex items-center gap-2 relative">
             <button
               type="button"
-              onClick={() => showToast('📅 Showing live metrics for current billing cycle')}
+              onClick={() => showToast('📅 Showing sample metrics for the current billing cycle')}
               className="bg-[#161d2e] border border-white/8 hover:border-[#c9a84c]/30 hover:text-[#c9a84c] rounded-lg px-3 py-1.5 text-[#7a7d8a] text-xs cursor-pointer transition-colors whitespace-nowrap"
             >
               📅 Live Cycle
