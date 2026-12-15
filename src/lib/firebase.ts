@@ -16,7 +16,8 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
-import type { UserProfile } from '../types';
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp, type Firestore } from 'firebase/firestore';
+import type { UserProfile, ProductItem, CampaignItem } from '../types';
 
 // Values come from Vite env vars (VITE_ prefix). The Firebase web config is
 // public by design; security comes from Firebase Auth rules + server checks.
@@ -36,10 +37,12 @@ export const isFirebaseConfigured = Boolean(
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
+let db: Firestore | null = null;
 
 if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
+  db = getFirestore(app);
 }
 
 export { auth };
@@ -144,4 +147,39 @@ export function friendlyAuthError(err: unknown): string {
     'auth/network-request-failed': 'Network error. Check your connection and try again.',
   };
   return map[code] || (err as Error)?.message || 'Something went wrong. Please try again.';
+}
+
+// ---------------------------------------------------------------------------
+// Cloud store: one Firestore document per seller at stores/{uid}.
+// Security rules must allow each signed-in user to read/write only their own doc.
+// ---------------------------------------------------------------------------
+export interface CloudStore {
+  mode: 'sample' | 'fresh';
+  products: ProductItem[];
+  campaigns: CampaignItem[];
+}
+
+/** The signed-in user's id, or null for guests / demo mode. */
+export function currentUid(): string | null {
+  return auth?.currentUser?.uid ?? null;
+}
+
+/** Loads the seller's saved store. Returns null if none exists yet or Firestore is unavailable. */
+export async function loadCloudStore(uid: string): Promise<CloudStore | null> {
+  if (!db) return null;
+  const snap = await getDoc(doc(db, 'stores', uid));
+  if (!snap.exists()) return null;
+  const data = snap.data() as Partial<CloudStore>;
+  return {
+    mode: data.mode === 'fresh' ? 'fresh' : 'sample',
+    products: Array.isArray(data.products) ? data.products : [],
+    campaigns: Array.isArray(data.campaigns) ? data.campaigns : [],
+  };
+}
+
+export async function saveCloudStore(uid: string, store: CloudStore): Promise<void> {
+  if (!db) return;
+  // JSON round-trip drops `undefined` fields, which Firestore rejects.
+  const clean = JSON.parse(JSON.stringify(store)) as CloudStore;
+  await setDoc(doc(db, 'stores', uid), { ...clean, updatedAt: serverTimestamp() });
 }

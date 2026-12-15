@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { apiFetch } from '../lib/firebase';
+import { apiFetch, currentUid, loadCloudStore, saveCloudStore } from '../lib/firebase';
 import {
   PageView,
   DashboardScreen,
@@ -111,6 +111,54 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       // ignore storage errors
     }
   }, [storeMode]);
+
+  // ---- Cloud sync (Firestore) for signed-in sellers ----
+  // 'loading' until the first read finishes, so we never overwrite cloud data with defaults.
+  const [cloudStatus, setCloudStatus] = useState<'off' | 'loading' | 'synced' | 'saving' | 'error'>(
+    () => (currentUid() ? 'loading' : 'off')
+  );
+  const cloudUid = useRef<string | null>(currentUid());
+
+  useEffect(() => {
+    const uid = cloudUid.current;
+    if (!uid) return;
+    let cancelled = false;
+    loadCloudStore(uid)
+      .then((cloud) => {
+        if (cancelled) return;
+        if (cloud) {
+          setStoreMode(cloud.mode);
+          setProducts(cloud.products);
+          setCampaigns(cloud.campaigns);
+          setOrders(cloud.mode === 'fresh' ? [] : INITIAL_ORDERS);
+          setAlerts(cloud.mode === 'fresh' ? [] : INITIAL_ALERTS);
+        }
+        setCloudStatus('synced');
+      })
+      .catch((err) => {
+        console.warn('Cloud store unavailable, using this browser only:', err);
+        if (!cancelled) setCloudStatus('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const uid = cloudUid.current;
+    if (!uid || cloudStatus === 'loading' || cloudStatus === 'off') return;
+    setCloudStatus((s) => (s === 'error' ? s : 'saving'));
+    const timer = setTimeout(() => {
+      saveCloudStore(uid, { mode: storeMode, products, campaigns })
+        .then(() => setCloudStatus('synced'))
+        .catch((err) => {
+          console.warn('Could not save to cloud:', err);
+          setCloudStatus('error');
+        });
+    }, 800);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeMode, products, campaigns, cloudStatus === 'loading']);
 
   const switchStoreMode = (next: 'sample' | 'fresh') => {
     const fresh = next === 'fresh';
@@ -711,6 +759,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-xs font-semibold truncate">{user.name}</div>
+              {cloudStatus !== 'off' && (
+                <div
+                  className={`text-[0.62rem] ${
+                    cloudStatus === 'error' ? 'text-[#f56565]' : 'text-[#7a7d8a]'
+                  }`}
+                  title={
+                    cloudStatus === 'error'
+                      ? 'Cloud sync is unavailable. Changes are kept in this browser only.'
+                      : 'Your store is saved to your account.'
+                  }
+                >
+                  {cloudStatus === 'loading'
+                    ? '⟳ Loading store…'
+                    : cloudStatus === 'saving'
+                      ? '⟳ Saving…'
+                      : cloudStatus === 'synced'
+                        ? '☁ Saved to cloud'
+                        : '⚠ Saved on this device only'}
+                </div>
+              )}
               <div className="text-[0.68rem] text-[#c9a84c]">✦ {user.plan}</div>
             </div>
           </div>
