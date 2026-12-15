@@ -37,12 +37,21 @@ export const isFirebaseConfigured = Boolean(
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
-let db: Firestore | null = null;
 
 if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
-  db = getFirestore(app);
+}
+
+// Firestore database IDs to try, in order. Projects normally use "(default)", but newer
+// consoles can create one literally named "default". VITE_FIREBASE_DATABASE_ID overrides both.
+const DATABASE_IDS = [import.meta.env.VITE_FIREBASE_DATABASE_ID, '(default)', 'default'].filter(
+  (id, i, all): id is string => !!id && all.indexOf(id) === i
+);
+let workingDb: Firestore | null = null;
+
+function dbFor(id: string): Firestore {
+  return getFirestore(app as FirebaseApp, id);
 }
 
 export { auth };
@@ -166,10 +175,28 @@ export function currentUid(): string | null {
 
 /** Loads the seller's saved store. Returns null if none exists yet or Firestore is unavailable. */
 export async function loadCloudStore(uid: string): Promise<CloudStore | null> {
-  if (!db) return null;
-  const snap = await getDoc(doc(db, 'stores', uid));
+  if (!app) return null;
+  let snap: Awaited<ReturnType<typeof getDoc>> | null = null;
+  let lastError: unknown = null;
+  for (const id of workingDb ? [] : DATABASE_IDS) {
+    try {
+      const candidate = dbFor(id);
+      snap = await withTimeout(getDoc(doc(candidate, 'stores', uid)), 8000);
+      workingDb = candidate;
+      console.info(`UNISELL cloud store connected (Firestore database "${id}").`);
+      break;
+    } catch (err) {
+      lastError = err;
+      const code = (err as { code?: string })?.code;
+      console.warn(`Firestore database "${id}" failed:`, code || '', (err as Error)?.message);
+      // A rules problem would fail the same way on any database, so stop here.
+      if (code === 'permission-denied' || code === 'unauthenticated') throw err;
+    }
+  }
+  if (workingDb && !snap) snap = await getDoc(doc(workingDb, 'stores', uid));
+  if (!snap) throw lastError ?? new Error('No Firestore database reachable.');
   if (!snap.exists()) return null;
-  const data = snap.data() as Partial<CloudStore>;
+  const data = (snap.data() ?? {}) as Partial<CloudStore>;
   return {
     mode: data.mode === 'fresh' ? 'fresh' : 'sample',
     products: Array.isArray(data.products) ? data.products : [],
@@ -178,8 +205,28 @@ export async function loadCloudStore(uid: string): Promise<CloudStore | null> {
 }
 
 export async function saveCloudStore(uid: string, store: CloudStore): Promise<void> {
-  if (!db) return;
+  const db = workingDb;
+  if (!db) throw new Error('Cloud store is not connected.');
   // JSON round-trip drops `undefined` fields, which Firestore rejects.
   const clean = JSON.parse(JSON.stringify(store)) as CloudStore;
   await setDoc(doc(db, 'stores', uid), { ...clean, updatedAt: serverTimestamp() });
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(Object.assign(new Error('Firestore did not respond in time.'), { code: 'timeout' })),
+      ms
+    );
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
 }
