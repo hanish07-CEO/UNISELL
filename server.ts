@@ -360,6 +360,123 @@ async function startServer() {
     });
   });
 
+  // -------------------------------------------------------------------------
+  // Mapping Agent: one product in, marketplace-specific listings out.
+  // -------------------------------------------------------------------------
+  app.post('/api/mapping-agent', async (req: AuthedRequest, res) => {
+    const groqKey = process.env.GROQ_API_KEY;
+    if (!groqKey) {
+      res.status(503).json({ error: 'The AI is not configured on the server yet.' });
+      return;
+    }
+    const b = req.body || {};
+    const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const product = {
+      name: str(b.name, 200),
+      category: str(b.category, 60),
+      price: Number(b.price) || 0,
+      mrp: Number(b.mrp) || 0,
+      brand: str(b.brand, 60),
+      color: str(b.color, 40),
+      sizes: Array.isArray(b.sizes) ? b.sizes.map((x: unknown) => str(x, 12)).filter(Boolean).slice(0, 12) : [],
+      material: str(b.material, 60),
+      description: str(b.description, 1200),
+    };
+    if (!product.name) {
+      res.status(400).json({ error: 'Product name is required.' });
+      return;
+    }
+    const platforms = (Array.isArray(b.platforms) ? b.platforms : ['amazon', 'flipkart', 'meesho']).filter(
+      (p: unknown): p is 'amazon' | 'flipkart' | 'meesho' => p === 'amazon' || p === 'flipkart' || p === 'meesho'
+    );
+
+    const system = `You are an expert Indian e-commerce catalogue writer. Write marketplace listings for ONE product.
+Rules:
+- Use only facts the seller gave. Never invent certifications, awards, fabric blends, dimensions or claims not provided.
+- Indian English, no emojis, no ALL CAPS words, no promotional phrases like "best", "No.1", "100% guaranteed".
+- Amazon: title max 180 characters, format Brand + Product + Key feature + Material + Colour; exactly 5 bullets, each max 220 characters, starting with a short capitalised benefit phrase; description 400-800 characters; 8-15 search keywords (lowercase, no brand names of others).
+- Flipkart: title max 120 characters; 4-6 short key features (max 100 characters each); description 300-600 characters; 6-12 keywords.
+- Meesho: simple, clear title max 100 characters for budget-conscious buyers; 3-5 short highlights; description 200-400 characters in simple English; 5-10 keywords.
+- hsn: the most likely 4-digit (or 8-digit if confident) Indian HSN code for this product, and a one-line reason. Do not state a GST rate.
+Return ONLY JSON with this shape:
+{"amazon":{"title":"","bullets":[],"description":"","keywords":[]},"flipkart":{...same},"meesho":{...same},"hsn":"","hsnReason":""}`;
+
+    const userMsg = `Product details:\n${JSON.stringify(product, null, 2)}\nPlatforms needed: ${platforms.join(', ')}`;
+
+    const models = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'].filter(
+      (m, i, all): m is string => !!m && all.indexOf(m) === i
+    );
+    for (const model of models) {
+      try {
+        const r = await callGeminiWithTimeout(
+          fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
+            body: JSON.stringify({
+              model,
+              max_tokens: 3000,
+              ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
+              response_format: { type: 'json_object' },
+              messages: [
+                { role: 'system', content: system },
+                { role: 'user', content: userMsg },
+              ],
+            }),
+          }),
+          25000
+        );
+        const data = (await r.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+          error?: { message?: string; code?: string };
+        };
+        if (!r.ok) {
+          console.warn(`Mapping Agent Groq error ${r.status} (${model}):`, data?.error?.code || '', data?.error?.message || '');
+          if (r.status === 404 || data?.error?.code === 'model_not_found') continue;
+          if (r.status === 429) {
+            res.status(429).json({ error: 'The AI is busy right now. Please try again in a minute.' });
+            return;
+          }
+          continue;
+        }
+        const raw = data?.choices?.[0]?.message?.content || '';
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim());
+        } catch {
+          console.warn(`Mapping Agent returned invalid JSON (${model}).`);
+          continue;
+        }
+        const listing = (v: unknown, limits: { title: number; bullet: number; bullets: number; desc: number; kw: number }) => {
+          const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+          const arr = (x: unknown, n: number, len: number) =>
+            Array.isArray(x) ? x.filter((i) => typeof i === 'string' && i.trim()).map((i: string) => i.trim().slice(0, len)).slice(0, n) : [];
+          return {
+            title: str(o.title, limits.title),
+            bullets: arr(o.bullets, limits.bullets, limits.bullet),
+            description: str(o.description, limits.desc),
+            keywords: arr(o.keywords, limits.kw, 60),
+          };
+        };
+        const out: Record<string, unknown> = {
+          hsnSuggestion: str(parsed.hsn, 10).replace(/[^0-9]/g, ''),
+          hsnNote: str(parsed.hsnReason, 200),
+          generatedAt: new Date().toISOString(),
+        };
+        if (platforms.includes('amazon'))
+          out.amazon = listing(parsed.amazon, { title: 200, bullet: 250, bullets: 5, desc: 2000, kw: 15 });
+        if (platforms.includes('flipkart'))
+          out.flipkart = listing(parsed.flipkart, { title: 150, bullet: 120, bullets: 6, desc: 1500, kw: 12 });
+        if (platforms.includes('meesho'))
+          out.meesho = listing(parsed.meesho, { title: 120, bullet: 120, bullets: 5, desc: 800, kw: 10 });
+        res.json({ listings: out, model });
+        return;
+      } catch (err) {
+        console.warn(`Mapping Agent error (${model}):`, (err as Error)?.message);
+      }
+    }
+    res.status(503).json({ error: 'The AI could not write the listings right now. Please try again in a minute.' });
+  });
+
   app.post('/api/ai-optimize-listing', async (req, res) => {
     const { title = '', category: rawCategory = 'Ethnic Wear', price = '1599' } = req.body || {};
     const category = String(rawCategory).slice(0, 60);

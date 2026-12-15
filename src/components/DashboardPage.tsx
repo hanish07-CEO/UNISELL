@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { apiFetch, currentUid, loadCloudStore, saveCloudStore } from '../lib/firebase';
+import { MappingAgentModal } from './MappingAgentModal';
 import {
   PageView,
   DashboardScreen,
@@ -77,6 +78,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   );
   const isFresh = storeMode === 'fresh';
   const [showStoreModeModal, setShowStoreModeModal] = useState(false);
+  const [mappingProductId, setMappingProductId] = useState<string | null>(null);
 
   // Persistent state for products, campaigns, orders, alerts
   const [products, setProducts] = useState<ProductItem[]>(() =>
@@ -427,7 +429,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setNewProdName('');
     setNewProdSku('');
     setActiveScreen('products');
-    showToast(`✓ "${created.name}" auto-listed across ${created.platforms.length} platforms!`);
+    setMappingProductId(created.id);
+    showToast(`✓ "${created.name}" added. Now let the Mapping Agent write its listings.`);
   };
 
   const handleRestockProduct = (prodId: string, addUnits: number) => {
@@ -618,7 +621,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               id: 'products' as DashboardScreen,
               icon: '⊞',
               label: 'Product Listing',
-              badge: String(277 + products.length),
+              badge: String((isFresh ? 0 : 277) + products.length),
               badgeType: 'gold',
             },
             { id: 'inventory' as DashboardScreen, icon: '◫', label: 'Inventory', badge: null },
@@ -674,8 +677,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               type="button"
               onClick={() => {
                 setSidebarOpen(false);
-                openChatWithPrompt(
-                  'How is the AI Mapping Agent 2.0 optimizing my product listings across Amazon, Flipkart, Meesho, and ONDC?'
+                setActiveScreen('products');
+                showToast(
+                  products.length
+                    ? '🗺 Pick a product and click "Map & Export" to write its marketplace listings.'
+                    : '🗺 Add a product first, then the Mapping Agent writes its listings.'
                 );
               }}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[0.83rem] font-medium text-[#7a7d8a] hover:bg-[#161d2e] hover:text-[#e8e6e0] bg-transparent border-none cursor-pointer text-left"
@@ -1303,6 +1309,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           </span>
                         )}
                       </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMappingProductId(prod.id);
+                        }}
+                        className={`mt-3 w-full py-1.5 rounded-lg text-[0.7rem] font-semibold border cursor-pointer transition-colors ${
+                          prod.listings
+                            ? 'bg-[#3ecf8e]/10 border-[#3ecf8e]/35 text-[#3ecf8e] hover:bg-[#3ecf8e]/20'
+                            : 'bg-[#c9a84c]/10 border-[#c9a84c]/35 text-[#c9a84c] hover:bg-[#c9a84c]/20'
+                        }`}
+                      >
+                        {prod.listings ? '✓ Listings ready · Export' : '🗺 Map & Export'}
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -2470,6 +2490,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </div>
         </div>
       )}
+
+      {/* MODAL: MAPPING AGENT */}
+      {mappingProductId &&
+        (() => {
+          const target = products.find((p) => p.id === mappingProductId);
+          if (!target) return null;
+          return (
+            <MappingAgentModal
+              key={target.id}
+              product={target}
+              onClose={() => setMappingProductId(null)}
+              onSave={(updated) => {
+                setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                showToast('✓ Listings saved to the product.');
+              }}
+            />
+          );
+        })()}
 
       {/* MODAL: SWITCH BETWEEN SAMPLE AND FRESH STORE */}
       {showStoreModeModal && (

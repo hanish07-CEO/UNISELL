@@ -16,6 +16,37 @@ export interface ProductItem {
   platforms: PlatformCode[];
   aiForecast: string;
   salesRevenue?: string;
+  /** Extra details the seller gives the Mapping Agent. */
+  details?: ProductDetails;
+  /** Marketplace-specific listings written by the Mapping Agent (editable). */
+  listings?: MarketplaceListings;
+}
+
+export interface ProductDetails {
+  brand: string;
+  color: string;
+  sizes: string[];
+  material: string;
+  mrp?: number;
+  description: string;
+  imageUrls: string[];
+}
+
+export interface MarketplaceListing {
+  title: string;
+  bullets: string[];
+  description: string;
+  keywords: string[];
+}
+
+export interface MarketplaceListings {
+  amazon?: MarketplaceListing;
+  flipkart?: MarketplaceListing;
+  meesho?: MarketplaceListing;
+  /** AI suggestion only. The seller must confirm HSN and GST before using them. */
+  hsnSuggestion?: string;
+  hsnNote?: string;
+  generatedAt?: string;
 }
 
 export interface OrderItem {
