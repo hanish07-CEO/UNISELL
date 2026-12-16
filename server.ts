@@ -381,6 +381,8 @@ async function startServer() {
       sizes: Array.isArray(b.sizes) ? b.sizes.map((x: unknown) => str(x, 12)).filter(Boolean).slice(0, 12) : [],
       material: str(b.material, 60),
       description: str(b.description, 1200),
+      targetGender: str(b.gender, 20),
+      fabricConstruction: str(b.construction, 20),
     };
     if (!product.name) {
       res.status(400).json({ error: 'Product name is required.' });
@@ -392,14 +394,17 @@ async function startServer() {
 
     const system = `You are an expert Indian e-commerce catalogue writer. Write marketplace listings for ONE product.
 Rules:
-- Use only facts the seller gave. Never invent certifications, awards, fabric blends, dimensions or claims not provided.
-- Indian English, no emojis, no ALL CAPS words, no promotional phrases like "best", "No.1", "100% guaranteed".
-- Amazon: title max 180 characters, format Brand + Product + Key feature + Material + Colour; exactly 5 bullets, each max 220 characters, starting with a short capitalised benefit phrase; description 400-800 characters; 8-15 search keywords (lowercase, no brand names of others).
-- Flipkart: title max 120 characters; 4-6 short key features (max 100 characters each); description 300-600 characters; 6-12 keywords.
-- Meesho: simple, clear title max 100 characters for budget-conscious buyers; 3-5 short highlights; description 200-400 characters in simple English; 5-10 keywords.
-- hsn: the most likely 4-digit (or 8-digit if confident) Indian HSN code for this product, and a one-line reason. Do not state a GST rate.
-Return ONLY JSON with this shape:
-{"amazon":{"title":"","bullets":[],"description":"","keywords":[]},"flipkart":{...same},"meesho":{...same},"hsn":"","hsnReason":""}`;
+- Use only facts the seller gave. Never invent certifications, awards, fabric blends, durability, dimensions or other claims not provided.
+- NEVER mention price, MRP, discount, offers, deals, "value", "affordable" or "budget" anywhere: marketplaces show price separately and reject listings that include it.
+- Do not list the available sizes in the text; sizes are separate fields.
+- Plain ASCII punctuation only: normal hyphen "-", straight quotes, no emojis, no symbols like ™ ® ★. No ALL CAPS words. Title Case for titles.
+- No promotional phrases ("best", "No.1", "guaranteed", "authentic", "premium quality").
+- Amazon: title max 180 characters, format Brand + Product type + Key feature + Material + Colour; exactly 5 bullets, each max 220 characters, starting with a short capitalised feature phrase and a colon; description 400-800 characters; 8-15 search keywords, lowercase, WITHOUT any brand names (not even the seller's own brand).
+- Flipkart: title max 120 characters; 4-6 key features (max 100 characters each); description 300-600 characters; 6-12 keywords without brand names.
+- Meesho: simple, clear title max 100 characters; 3-5 short highlights in "bullets"; description 200-400 characters in simple English; 5-10 keywords without brand names.
+- hsn: the most likely Indian HSN code. Apparel rules: chapter 61 = knitted or crocheted, chapter 62 = woven (not knitted); headings differ for women/girls vs men/boys (e.g. men's and women's garments use different headings). Use the seller's fabric construction and target gender. Give 4 digits unless confident of 8. hsnReason: one line naming the chapter/heading logic. hsnConfidence: "high", "medium" or "low". Do not state a GST rate.
+Return ONLY JSON with exactly this shape (use the key "bullets" for every platform):
+{"amazon":{"title":"","bullets":[],"description":"","keywords":[]},"flipkart":{"title":"","bullets":[],"description":"","keywords":[]},"meesho":{"title":"","bullets":[],"description":"","keywords":[]},"hsn":"","hsnReason":"","hsnConfidence":""}`;
 
     const userMsg = `Product details:\n${JSON.stringify(product, null, 2)}\nPlatforms needed: ${platforms.join(', ')}`;
 
@@ -446,20 +451,50 @@ Return ONLY JSON with this shape:
           console.warn(`Mapping Agent returned invalid JSON (${model}).`);
           continue;
         }
+        // Marketplace-safe text: ASCII punctuation, no emojis, tidy spaces.
+        const clean = (t: string) =>
+          t
+            .replace(/[\u2010-\u2015\u2212]/g, '-')
+            .replace(/[\u2018\u2019\u201A\u2032]/g, "'")
+            .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
+            .replace(/\u2026/g, '...')
+            .replace(/[\u00A0\u2000-\u200B\u202F]/g, ' ')
+            .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u2122\u00AE\u00A9\u2605\u2606]/gu, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        // Price talk gets listings rejected: drop bullets / sentences that mention it.
+        const PRICE_RE = /(₹|\brs\.?\s*\d|\binr\b|\bmrp\b|\bprice[ds]?\b|\bpricing\b|\bdiscount|\boffered at\b|\b(special|limited|festive) offer|\bon offer\b|\bdeal\b|\bsale\b|\bvalue for money\b)/i;
+        const dropPriceSentences = (t: string) =>
+          t
+            .split(/(?<=[.!?])\s+/)
+            .filter((sentence) => !PRICE_RE.test(sentence))
+            .join(' ');
+        const brandWords = product.brand.toLowerCase().replace(/[^a-z0-9& ]/g, '').trim();
         const listing = (v: unknown, limits: { title: number; bullet: number; bullets: number; desc: number; kw: number }) => {
           const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-          const arr = (x: unknown, n: number, len: number) =>
-            Array.isArray(x) ? x.filter((i) => typeof i === 'string' && i.trim()).map((i: string) => i.trim().slice(0, len)).slice(0, n) : [];
+          const arr = (x: unknown) =>
+            Array.isArray(x) ? x.filter((i): i is string => typeof i === 'string' && !!i.trim()) : [];
+          const rawBullets = arr(o.bullets ?? o.highlights ?? o.keyFeatures ?? o.key_features ?? o.features);
           return {
-            title: str(o.title, limits.title),
-            bullets: arr(o.bullets, limits.bullets, limits.bullet),
-            description: str(o.description, limits.desc),
-            keywords: arr(o.keywords, limits.kw, 60),
+            title: clean(str(o.title, 400)).slice(0, limits.title),
+            bullets: rawBullets
+              .map((b) => clean(b))
+              .filter((b) => !PRICE_RE.test(b))
+              .map((b) => b.slice(0, limits.bullet))
+              .slice(0, limits.bullets),
+            description: clean(dropPriceSentences(str(o.description, 4000))).slice(0, limits.desc),
+            keywords: arr(o.keywords ?? o.searchTerms ?? o.search_terms)
+              .map((k) => clean(k).toLowerCase().slice(0, 60))
+              .filter((k) => k && (!brandWords || !k.includes(brandWords)))
+              .slice(0, limits.kw),
           };
         };
         const out: Record<string, unknown> = {
           hsnSuggestion: str(parsed.hsn, 10).replace(/[^0-9]/g, ''),
-          hsnNote: str(parsed.hsnReason, 200),
+          hsnNote: clean(str(parsed.hsnReason, 240)),
+          hsnConfidence: ['high', 'medium', 'low'].includes(String(parsed.hsnConfidence))
+            ? String(parsed.hsnConfidence)
+            : 'low',
           generatedAt: new Date().toISOString(),
         };
         if (platforms.includes('amazon'))

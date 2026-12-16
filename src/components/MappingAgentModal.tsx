@@ -53,7 +53,13 @@ function exportMarket(market: Market, p: ProductItem, d: ProductDetails, l: Mark
   const sizes = d.sizes.length ? d.sizes : [''];
   const sku = (size: string) => (size ? `${p.sku}-${size.toUpperCase().replace(/\s+/g, '')}` : p.sku);
   const mrp = d.mrp && d.mrp >= p.price ? d.mrp : p.price;
-  const qty = Math.floor(p.stock / sizes.length) || p.stock;
+  // Spread stock across sizes; the first sizes get any remainder.
+  const base = Math.floor(p.stock / sizes.length);
+  const extra = p.stock % sizes.length;
+  const qtyFor = (i: number) => base + (i < extra ? 1 : 0);
+  const color = titleCase(d.color);
+  const material = titleCase(d.material);
+  const gender = d.gender || '';
   const imgs = d.imageUrls;
   const slug = p.sku.toLowerCase();
 
@@ -62,41 +68,64 @@ function exportMarket(market: Market, p: ProductItem, d: ProductDetails, l: Mark
       'item_sku', 'parent_sku', 'item_name', 'brand_name', 'product_description',
       'bullet_point1', 'bullet_point2', 'bullet_point3', 'bullet_point4', 'bullet_point5',
       'generic_keywords', 'standard_price', 'maximum_retail_price', 'quantity',
-      'color_name', 'size_name', 'material_type', 'hsn_code',
+      'color_name', 'size_name', 'material_type', 'department_name', 'hsn_code',
       'main_image_url', 'other_image_url1', 'other_image_url2', 'other_image_url3',
     ];
-    const rows = sizes.map((s) => [
+    // Amazon limits search terms to 250 bytes.
+    let keywords = '';
+    for (const k of l.keywords) {
+      const next = keywords ? `${keywords} ${k}` : k;
+      if (new TextEncoder().encode(next).length > 249) break;
+      keywords = next;
+    }
+    const bullets = l.bullets.filter((b) => b.trim());
+    const rows = sizes.map((s, i) => [
       sku(s), sizes.length > 1 ? p.sku : '', l.title, d.brand, l.description,
-      ...[0, 1, 2, 3, 4].map((i) => l.bullets[i] || ''),
-      l.keywords.join(' '), p.price, mrp, qty,
-      d.color, s, d.material, hsn,
+      ...[0, 1, 2, 3, 4].map((n) => bullets[n] || ''),
+      keywords, p.price, mrp, qtyFor(i),
+      color, s, material, gender, hsn,
       imgs[0] || '', imgs[1] || '', imgs[2] || '', imgs[3] || '',
     ]);
     downloadCsv(`${slug}-amazon.csv`, header, rows);
   } else if (market === 'flipkart') {
     const header = [
       'Seller SKU ID', 'Product Title', 'Brand', 'Key Features', 'Description', 'Search Keywords',
-      'MRP (INR)', 'Your Selling Price (INR)', 'Stock', 'Colour', 'Size', 'Fabric', 'HSN',
+      'MRP (INR)', 'Your Selling Price (INR)', 'Stock', 'Colour', 'Size', 'Fabric', 'Ideal For', 'HSN',
       'Main Image URL', 'Other Image URL 1', 'Other Image URL 2', 'Other Image URL 3',
     ];
-    const rows = sizes.map((s) => [
-      sku(s), l.title, d.brand, l.bullets.join(' | '), l.description, l.keywords.join(', '),
-      mrp, p.price, qty, d.color, s, d.material, hsn,
+    const rows = sizes.map((s, i) => [
+      sku(s), l.title, d.brand, l.bullets.filter((b) => b.trim()).join(' | '), l.description, l.keywords.join(', '),
+      mrp, p.price, qtyFor(i), color, s, material, gender, hsn,
       imgs[0] || '', imgs[1] || '', imgs[2] || '', imgs[3] || '',
     ]);
     downloadCsv(`${slug}-flipkart.csv`, header, rows);
   } else {
     const header = [
       'Product SKU', 'Product Name', 'Brand', 'Description', 'Highlights', 'MRP', 'Price', 'Inventory',
-      'Colour', 'Size', 'Fabric', 'HSN Code', 'Image 1', 'Image 2', 'Image 3', 'Image 4',
+      'Colour', 'Size', 'Fabric', 'Gender', 'HSN Code', 'Image 1', 'Image 2', 'Image 3', 'Image 4',
     ];
-    const rows = sizes.map((s) => [
-      sku(s), l.title, d.brand, l.description, l.bullets.join(' | '), mrp, p.price, qty,
-      d.color, s, d.material, hsn, imgs[0] || '', imgs[1] || '', imgs[2] || '', imgs[3] || '',
+    const rows = sizes.map((s, i) => [
+      sku(s), l.title, d.brand, l.description, l.bullets.filter((b) => b.trim()).join(' | '), mrp, p.price, qtyFor(i),
+      color, s, material, gender, hsn, imgs[0] || '', imgs[1] || '', imgs[2] || '', imgs[3] || '',
     ]);
     downloadCsv(`${slug}-meesho.csv`, header, rows);
   }
 }
+
+// Brands sellers often type by mistake. Listing someone else's brand gets accounts suspended.
+const WELL_KNOWN_BRANDS = [
+  'h&m', 'h & m', 'hm', 'zara', 'nike', 'adidas', 'puma', 'reebok', "levi's", 'levis', 'biba', 'w for woman',
+  'fabindia', 'manyavar', 'allen solly', 'van heusen', 'peter england', 'louis philippe', 'raymond', 'aurelia',
+  'libas', 'max', 'pantaloons', 'westside', 'uniqlo', 'gucci', 'louis vuitton', 'tommy hilfiger', 'us polo',
+  'u.s. polo assn.', 'jockey', 'wrogn', 'roadster', 'hrx', 'sabyasachi', 'global desi', 'soch', 'meena bazaar',
+];
+const isWellKnownBrand = (b: string) => WELL_KNOWN_BRANDS.includes(b.trim().toLowerCase());
+
+const titleCase = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (c) => c.toUpperCase())
+    .trim();
 
 const EMPTY_LISTING: MarketplaceListing = { title: '', bullets: [], description: '', keywords: [] };
 
@@ -164,6 +193,8 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
           sizes: d.sizes,
           material: d.material,
           description: d.description,
+          gender: d.gender,
+          construction: d.construction,
           platforms: markets,
         }),
       });
@@ -258,8 +289,16 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
                     className={inputCls}
                     value={details.brand}
                     onChange={(e) => setDetails({ ...details, brand: e.target.value })}
-                    placeholder="e.g. Mehta Ethnic House"
+                    placeholder="Your own brand, or Generic"
                   />
+                  {isWellKnownBrand(details.brand) ? (
+                    <div className="text-[0.65rem] text-[#f56565] mt-1 leading-snug">
+                      ⚠ "{details.brand}" is another company's brand. Listing it without their permission can get
+                      your seller account suspended. Use your own brand name, or "Generic".
+                    </div>
+                  ) : (
+                    <div className="text-[0.65rem] text-[#7a7d8a] mt-1">Only a brand you own or are authorised to sell.</div>
+                  )}
                 </div>
                 <div>
                   <label className={labelCls}>Colour</label>
@@ -287,6 +326,33 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
                     onChange={(e) => setSizesText(e.target.value)}
                     placeholder="e.g. S, M, L, XL  (leave empty for free size)"
                   />
+                </div>
+                <div>
+                  <label className={labelCls}>For</label>
+                  <select
+                    className={inputCls}
+                    value={details.gender ?? ''}
+                    onChange={(e) => setDetails({ ...details, gender: e.target.value })}
+                  >
+                    <option value="">Select…</option>
+                    <option>Women</option>
+                    <option>Men</option>
+                    <option>Girls</option>
+                    <option>Boys</option>
+                    <option>Unisex</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelCls}>Fabric type</label>
+                  <select
+                    className={inputCls}
+                    value={details.construction ?? ''}
+                    onChange={(e) => setDetails({ ...details, construction: e.target.value })}
+                  >
+                    <option value="">Not sure</option>
+                    <option value="Woven">Woven (most cotton, silk, rayon kurtas &amp; sarees)</option>
+                    <option value="Knitted">Knitted (stretchy, like T-shirt fabric)</option>
+                  </select>
                 </div>
                 <div>
                   <label className={labelCls}>MRP (₹, optional)</label>
@@ -446,7 +512,7 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
               <div className="p-3 rounded-lg bg-[#f6a623]/8 border border-[#f6a623]/30">
                 <div className="flex items-center gap-2">
                   <label className="text-[0.7rem] text-[#f6a623] font-semibold whitespace-nowrap">
-                    HSN code (AI suggestion)
+                    HSN code (AI suggestion{listings.hsnConfidence ? `, ${listings.hsnConfidence} confidence` : ''})
                   </label>
                   <input
                     className={`${inputCls} font-mono-code max-w-[140px]`}

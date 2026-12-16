@@ -30,6 +30,10 @@ export interface ProductDetails {
   mrp?: number;
   description: string;
   imageUrls: string[];
+  /** Who it's for: Women, Men, Girls, Boys or Unisex. */
+  gender?: string;
+  /** Woven, Knitted or Not sure. Decides the HSN chapter for apparel. */
+  construction?: string;
 }
 
 export interface MarketplaceListing {
@@ -46,6 +50,7 @@ export interface MarketplaceListings {
   /** AI suggestion only. The seller must confirm HSN and GST before using them. */
   hsnSuggestion?: string;
   hsnNote?: string;
+  hsnConfidence?: 'high' | 'medium' | 'low';
   generatedAt?: string;
 }
 
