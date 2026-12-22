@@ -17,7 +17,8 @@ import {
   type User,
 } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp, type Firestore } from 'firebase/firestore';
-import type { UserProfile, ProductItem, CampaignItem, OrderItem, OwnStore } from '../types';
+import type { UserProfile, ProductItem, CampaignItem, OrderItem, OwnStore, StoreFees } from '../types';
+import { cleanFees } from './profit';
 
 // Values come from Vite env vars (VITE_ prefix). The Firebase web config is
 // public by design; security comes from Firebase Auth rules + server checks.
@@ -168,6 +169,8 @@ export interface CloudStore {
   campaigns: CampaignItem[];
   /** The seller's real orders. Always empty in sample mode. */
   orders: OrderItem[];
+  /** What each marketplace charges. Empty in sample mode. */
+  fees: StoreFees;
   /** The seller's own store, set aside while sample mode is on. */
   own: OwnStore | null;
 }
@@ -206,8 +209,9 @@ export async function loadCloudStore(uid: string): Promise<CloudStore | null> {
     products: Array.isArray(data.products) ? data.products : [],
     campaigns: Array.isArray(data.campaigns) ? data.campaigns : [],
     orders: Array.isArray(data.orders) ? data.orders : [],
+    fees: cleanFees(data.fees),
     own: data.own && Array.isArray(data.own.products)
-      ? { products: data.own.products, campaigns: data.own.campaigns ?? [], orders: data.own.orders ?? [] }
+      ? { products: data.own.products, campaigns: data.own.campaigns ?? [], orders: data.own.orders ?? [], fees: cleanFees(data.own.fees) }
       : null,
   };
 }

@@ -22,7 +22,7 @@ const DEFAULT_USER: UserProfile = {
 
 // Where this tab was, so a refresh comes back to the same place.
 const VIEW_KEY = 'unisell_view';
-const SCREENS: DashboardScreen[] = ['overview', 'products', 'orders', 'inventory', 'analytics', 'campaigns'];
+const SCREENS: DashboardScreen[] = ['overview', 'products', 'orders', 'profit', 'inventory', 'analytics', 'campaigns'];
 interface SavedView {
   page: PageView;
   screen: DashboardScreen;

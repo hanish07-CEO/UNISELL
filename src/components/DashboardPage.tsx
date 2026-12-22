@@ -4,7 +4,9 @@ import { MappingAgentModal } from './MappingAgentModal';
 import { OrdersScreen } from './OrdersScreen';
 import { formatRupees, moveStock, platformSales, revenueTrend, stockAlerts, storeStats } from '../lib/orders';
 import type { ImportPlan } from '../lib/orderImport';
-import type { OrderStatus, OwnStore } from '../types';
+import type { OrderStatus, OwnStore, StoreFees } from '../types';
+import { ProfitScreen, type ProductCosts } from './ProfitScreen';
+import { cleanFees, lossAlerts, orderProfit, profitSummary, signedRupees } from '../lib/profit';
 import {
   PageView,
   DashboardScreen,
@@ -108,6 +110,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     isFresh ? loadSaved('orders', []) : INITIAL_ORDERS
   );
   const [ownStore, setOwnStore] = useState<OwnStore | null>(() => loadSaved('own', null));
+  const [fees, setFees] = useState<StoreFees>(() => (isFresh ? cleanFees(loadSaved('fees', {})) : {}));
   const [alerts, setAlerts] = useState<AlertItem[]>(isFresh ? [] : INITIAL_ALERTS);
 
   useEffect(() => {
@@ -138,11 +141,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     try {
       // Sample orders are never stored, so they can't mix with real ones.
       localStorage.setItem(storeKey('orders'), JSON.stringify(isFresh ? orders : []));
+      localStorage.setItem(storeKey('fees'), JSON.stringify(isFresh ? fees : {}));
       localStorage.setItem(storeKey('own'), JSON.stringify(ownStore));
     } catch {
       // ignore storage errors
     }
-  }, [orders, isFresh, ownStore]);
+  }, [orders, fees, isFresh, ownStore]);
 
   // ---- Cloud sync (Firestore) for signed-in sellers ----
   // 'loading' until the first read finishes, so we never overwrite cloud data with defaults.
@@ -177,6 +181,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           setProducts(cloud.products);
           setCampaigns(cloud.campaigns);
           setOrders(cloud.mode === 'fresh' ? cloud.orders : INITIAL_ORDERS);
+          setFees(cloud.mode === 'fresh' ? cloud.fees : {});
           setOwnStore(cloud.own);
           setAlerts(cloud.mode === 'fresh' ? [] : INITIAL_ALERTS);
         }
@@ -209,6 +214,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         products,
         campaigns,
         orders: isFresh ? orders : [],
+        fees: isFresh ? fees : {},
         own: ownStore,
       })
         .then(() => {
@@ -227,16 +233,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storeMode, products, campaigns, orders, ownStore, cloudStatus === 'loading']);
+  }, [storeMode, products, campaigns, orders, fees, ownStore, cloudStatus === 'loading']);
 
   const switchStoreMode = (next: 'sample' | 'fresh') => {
     const fresh = next === 'fresh';
     setStoreMode(next);
     // Set the seller's own store aside when showing samples, and bring it back afterwards.
-    setOwnStore(fresh ? null : { products, campaigns, orders });
+    setOwnStore(fresh ? null : { products, campaigns, orders, fees });
     setProducts(fresh ? (ownStore?.products ?? []) : INITIAL_PRODUCTS);
     setCampaigns(fresh ? (ownStore?.campaigns ?? []) : INITIAL_CAMPAIGNS);
     setOrders(fresh ? (ownStore?.orders ?? []) : INITIAL_ORDERS);
+    setFees(fresh ? (ownStore?.fees ?? {}) : {});
     setAlerts(fresh ? [] : INITIAL_ALERTS);
     setShowStoreModeModal(false);
     showToast(
@@ -402,7 +409,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               stats.revenue
             }, from ${stats.platforms.map((p) => `${p.name} Rs ${p.value} (${p.orders} orders)`).join(', ')}. Top products: ${
               stats.topProducts.map((p) => `${p.name} (${p.units} sold)`).join(', ') || 'none yet'
-            }.`
+            }.${
+              profit.counted
+                ? ` Estimated profit: ${signedRupees(profit.profit)} from ${profit.counted} orders (margin ${profit.margin ?? 0}%).`
+                : ' Profit unknown: costs or fees not filled in.'
+            }`
           : ''
       }`;
 
@@ -472,7 +483,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   // Real numbers for the seller's own store
   const stats = storeStats(isFresh ? orders : [], products);
   const hasSales = isFresh && stats.revenue > 0;
-  const shownAlerts = isFresh ? stockAlerts(products) : alerts;
+  const shownAlerts = isFresh ? [...lossAlerts(products, fees), ...stockAlerts(products)] : alerts;
+  const profit = profitSummary(isFresh ? orders : [], products, fees);
 
   const handleAddOrder = (order: OrderItem): string => {
     if (orders.some((o) => o.id === order.id)) return `Order ${order.id} is already in your list.`;
@@ -500,12 +512,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     if (status === 'Returned') showToast('Marked as returned. Restock it yourself if it can be sold again.');
     return '';
   };
-  const handleDeleteOrder = (id: string) => {
-    const before = orders.find((o) => o.id === id);
-    if (!before) return;
-    setProducts(moveStock(products, before, null).products);
-    setOrders((prev) => prev.filter((o) => o.id !== id));
-    showToast('Order deleted.');
+  const handleDeleteOrders = (ids: string[]) => {
+    const gone = orders.filter((o) => ids.includes(o.id));
+    if (!gone.length) return;
+    setProducts(gone.reduce((list, o) => moveStock(list, o, null).products, products));
+    setOrders((prev) => prev.filter((o) => !ids.includes(o.id)));
+    showToast(gone.length === 1 ? 'Order deleted.' : `${gone.length} orders deleted.`);
+  };
+  const handleSaveCosts = (costs: Record<string, ProductCosts>) => {
+    setProducts((prev) => prev.map((p) => (costs[p.id] ? { ...p, ...costs[p.id] } : p)));
+    showToast('✓ Costs saved. Your profit is updated.');
   };
 
   // Filtered orders
@@ -614,6 +630,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     overview: { main: 'Overview', sub: '/ Dashboard' },
     products: { main: 'Products', sub: '/ Listings' },
     orders: { main: 'Orders', sub: '/ Sales' },
+    profit: { main: 'Profit', sub: '/ Earnings' },
     inventory: { main: 'Inventory', sub: '/ Optimizer' },
     analytics: { main: 'Analytics', sub: '/ Insights' },
     campaigns: { main: 'Campaigns', sub: '/ AI Manager' },
@@ -750,6 +767,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               badge: isFresh && orders.length ? String(orders.length) : null,
               badgeType: 'gold',
             },
+            { id: 'profit' as DashboardScreen, icon: '₹', label: 'Profit', badge: null },
             { id: 'inventory' as DashboardScreen, icon: '◫', label: 'Inventory', badge: null },
             { id: 'analytics' as DashboardScreen, icon: '◈', label: 'Analytics', badge: null },
             {
@@ -1343,19 +1361,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     AI Mapping Agent 2.0 — Active
                   </div>
                   <div className="text-xs text-[#7a7d8a]">
-                    Upload once — AI auto-lists on Amazon, Flipkart, Meesho &amp; ONDC with optimised titles &amp; categories.
+                    Add a product once and AI writes its listings for Amazon, Flipkart and Meesho. You then upload the files.
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() =>
                     openChatWithPrompt(
-                      'I want to add a new product. What info do I need to auto-list on all platforms?'
+                      'I want to add a new product. What details do I need for good listings on each marketplace?'
                     )
                   }
                   className="bg-[#c9a84c] hover:bg-[#e8c97a] text-[#090d18] border-none rounded-lg px-4 py-2 text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
-                  + AI Auto-List
+                  Ask AI how
                 </button>
               </div>
 
@@ -1496,7 +1514,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 >
                   <div className="text-3xl text-[#c9a84c]/60">+</div>
                   <div className="text-sm font-medium text-[#a8aab8]">Add Product via AI</div>
-                  <div className="text-xs text-[#7a7d8a]">Auto-lists to all platforms</div>
+                  <div className="text-xs text-[#7a7d8a]">AI writes the listings</div>
                 </div>
               </div>
             </div>
@@ -1512,9 +1530,27 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               onAdd={handleAddOrder}
               onImport={handleImportOrders}
               onStatusChange={handleOrderStatus}
-              onDelete={handleDeleteOrder}
+              onDelete={handleDeleteOrders}
+              profitOf={(o) => orderProfit(o, products.find((p) => p.id === o.productId), fees)?.profit ?? null}
               onAddProduct={() => setShowAddProductModal(true)}
               onUseOwnStore={() => setShowStoreModeModal(true)}
+            />
+          )}
+
+          {/* SCREEN: PROFIT */}
+          {activeScreen === 'profit' && (
+            <ProfitScreen
+              orders={orders}
+              products={products}
+              fees={fees}
+              readOnly={!isFresh}
+              onSaveFees={(next) => {
+                setFees(next);
+                showToast('✓ Fees saved. Your profit is updated.');
+              }}
+              onSaveCosts={handleSaveCosts}
+              onUseOwnStore={() => setShowStoreModeModal(true)}
+              onAddProduct={() => setShowAddProductModal(true)}
             />
           )}
 
@@ -1726,7 +1762,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     Profit Margin
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    {isFresh ? '—' : '28.4%'}
+                    {isFresh ? (profit.margin === null ? '—' : `${profit.margin}%`) : '28.4%'}
                   </div>
                   <div className="text-xs text-[#3ecf8e]">↑ 3.2pp</div>
                 </div>

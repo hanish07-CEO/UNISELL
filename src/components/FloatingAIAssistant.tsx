@@ -237,7 +237,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
                 prompt: 'Which products should I restock urgently?',
               },
               {
-                label: '⚡ Auto-list kurti',
+                label: '⚡ List a kurti',
                 prompt: 'Help me list a Rajasthani mirror work kurti priced at ₹1,599 across all platforms',
               },
               {

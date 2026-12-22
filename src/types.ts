@@ -1,6 +1,6 @@
 export type PageView = 'landing' | 'login' | 'dashboard' | 'offline';
 
-export type DashboardScreen = 'overview' | 'products' | 'orders' | 'inventory' | 'analytics' | 'campaigns';
+export type DashboardScreen = 'overview' | 'products' | 'orders' | 'profit' | 'inventory' | 'analytics' | 'campaigns';
 
 export type PlatformCode = 'A' | 'F' | 'M' | 'O';
 
@@ -18,6 +18,11 @@ export interface ProductItem {
   salesRevenue?: string;
   /** Other SKUs (lower case) this product uses on marketplaces, linked during an order import. */
   skuAliases?: string[];
+  /** What one piece costs the seller. Unset means not filled in yet. */
+  costPrice?: number;
+  packagingCost?: number;
+  /** GST rate already included in the selling price. */
+  gstPercent?: number;
   /** Extra details the seller gives the Mapping Agent. */
   details?: ProductDetails;
   /** Marketplace-specific listings written by the Mapping Agent (editable). */
@@ -59,6 +64,17 @@ export interface MarketplaceListings {
 export type OrderPlatform = 'Amazon' | 'Flipkart' | 'Meesho' | 'ONDC';
 export type OrderStatus = 'Delivered' | 'In Transit' | 'Pending' | 'Returned' | 'Cancelled';
 
+export interface MarketplaceFees {
+  /** Percent of the selling price. */
+  commission: number;
+  /** The rest are rupees per order. */
+  fixed: number;
+  shipping: number;
+  returnShipping: number;
+}
+/** A marketplace that's missing here hasn't been filled in. */
+export type StoreFees = Partial<Record<OrderPlatform, MarketplaceFees>>;
+
 export interface OrderItem {
   id: string;
   productName: string;
@@ -86,6 +102,7 @@ export interface OwnStore {
   products: ProductItem[];
   campaigns: CampaignItem[];
   orders: OrderItem[];
+  fees?: StoreFees;
 }
 
 export interface AlertItem {
