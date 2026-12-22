@@ -3,6 +3,7 @@ import { apiFetch, currentUid, loadCloudStore, saveCloudStore } from '../lib/fir
 import { MappingAgentModal } from './MappingAgentModal';
 import { OrdersScreen } from './OrdersScreen';
 import { formatRupees, moveStock, platformSales, revenueTrend, stockAlerts, storeStats } from '../lib/orders';
+import type { ImportPlan } from '../lib/orderImport';
 import type { OrderStatus, OwnStore } from '../types';
 import {
   PageView,
@@ -478,6 +479,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setOrders((prev) => [order, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
     showToast('✓ Order saved. Your dashboard is updated.');
     return '';
+  };
+  const handleImportOrders = (plan: ImportPlan) => {
+    setProducts(plan.products);
+    setOrders(plan.orders);
+    const parts = [plan.added.length && `${plan.added.length} added`, plan.updated && `${plan.updated} updated`];
+    showToast(`✓ Orders imported: ${parts.filter(Boolean).join(', ')}.`);
   };
   const handleOrderStatus = (id: string, status: OrderStatus): string => {
     const before = orders.find((o) => o.id === id);
@@ -1496,9 +1503,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           {activeScreen === 'orders' && (
             <OrdersScreen
               orders={filteredOrders}
+              allOrders={orders}
               products={products}
               readOnly={!isFresh}
               onAdd={handleAddOrder}
+              onImport={handleImportOrders}
               onStatusChange={handleOrderStatus}
               onDelete={handleDeleteOrder}
               onAddProduct={() => setShowAddProductModal(true)}
@@ -2656,7 +2665,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </h3>
             <p className="text-xs text-[#a8aab8] leading-relaxed mb-4">
               {isFresh
-                ? 'Automatic sync isn\'t available yet. For now, download the listing file from Map & Export and add your orders by hand.'
+                ? 'Automatic sync isn\'t available yet. For now, download the listing file from Map & Export and add or import your orders.'
                 : 'This is a preview of how a connected marketplace will look. Nothing is syncing in the sample store.'}
             </p>
             <button

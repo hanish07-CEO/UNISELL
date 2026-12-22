@@ -16,6 +16,8 @@ export interface ProductItem {
   platforms: PlatformCode[];
   aiForecast: string;
   salesRevenue?: string;
+  /** Other SKUs (lower case) this product uses on marketplaces, linked during an order import. */
+  skuAliases?: string[];
   /** Extra details the seller gives the Mapping Agent. */
   details?: ProductDetails;
   /** Marketplace-specific listings written by the Mapping Agent (editable). */
@@ -71,6 +73,12 @@ export interface OrderItem {
   category?: string;
   /** Whether this order's units come out of the product's stock. */
   takesStock?: boolean;
+  /** Units actually taken, when there wasn't enough stock for the whole order. */
+  stockTaken?: number;
+  /** The marketplace's ID for this order line. Set on imported orders. */
+  lineId?: string;
+  /** The report had no price, so the amount is the product's own price. */
+  priceEstimated?: boolean;
 }
 
 /** The seller's own store, kept safe while they look at the sample store. */

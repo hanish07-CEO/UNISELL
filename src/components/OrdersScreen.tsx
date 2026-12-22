@@ -1,13 +1,18 @@
 import React, { useState } from 'react';
 import type { OrderItem, OrderPlatform, OrderStatus, ProductItem } from '../types';
+import type { ImportPlan } from '../lib/orderImport';
+import { ImportOrders } from './ImportOrders';
 import { dayKey, formatDay, ORDER_PLATFORMS, ORDER_STATUSES } from '../lib/orders';
 
 interface Props {
+  /** The orders to show, after search. */
   orders: OrderItem[];
+  allOrders: OrderItem[];
   products: ProductItem[];
   readOnly: boolean;
   /** Each returns an error message, or '' when it worked. */
   onAdd: (order: OrderItem) => string;
+  onImport: (plan: ImportPlan) => void;
   onStatusChange: (id: string, status: OrderStatus) => string;
   onDelete: (id: string) => void;
   onAddProduct: () => void;
@@ -197,15 +202,17 @@ const AddOrderForm: React.FC<{
 
 export const OrdersScreen: React.FC<Props> = ({
   orders,
+  allOrders,
   products,
   readOnly,
   onAdd,
+  onImport,
   onStatusChange,
   onDelete,
   onAddProduct,
   onUseOwnStore,
 }) => {
-  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<'add' | 'import' | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -217,26 +224,40 @@ export const OrdersScreen: React.FC<Props> = ({
             ? 'These are sample orders. Switch to your own store to add real ones.'
             : 'Orders you add here update your revenue, charts and stock.'}
         </p>
-        {!adding && (
+        {!open && (
+          <div className="flex flex-wrap gap-2">
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setOpen('import')}
+              className="bg-[#161d2e] border border-[#c9a84c]/35 text-[#c9a84c] rounded-lg px-4 py-2 text-xs font-bold cursor-pointer"
+            >
+              Import file
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => (readOnly ? onUseOwnStore() : products.length ? setAdding(true) : onAddProduct())}
+            onClick={() => (readOnly ? onUseOwnStore() : products.length ? setOpen('add') : onAddProduct())}
             className="bg-[#c9a84c] hover:bg-[#e8c97a] text-[#090d18] border-none rounded-lg px-4 py-2 text-xs font-bold cursor-pointer"
           >
             {readOnly ? 'Use my own store' : products.length ? '+ Add order' : 'Add a product first'}
           </button>
+          </div>
         )}
       </div>
 
-      {adding && !readOnly && products.length > 0 && (
-        <AddOrderForm products={products} onAdd={onAdd} onDone={() => setAdding(false)} />
+      {open === 'import' && !readOnly && (
+        <ImportOrders orders={allOrders} products={products} onImport={onImport} onDone={() => setOpen(null)} />
+      )}
+      {open === 'add' && !readOnly && products.length > 0 && (
+        <AddOrderForm products={products} onAdd={onAdd} onDone={() => setOpen(null)} />
       )}
       {error && <div role="alert" className="text-xs text-[#f56565]">{error}</div>}
 
       <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 overflow-x-auto">
         {orders.length === 0 ? (
           <div className="text-center text-xs text-[#a8aab8] py-10">
-            No orders found. Add one and your dashboard numbers will start moving.
+            No orders found. Add one or import a report, and your dashboard numbers will start moving.
           </div>
         ) : (
           <table className="w-full min-w-[680px] border-collapse text-xs">
@@ -266,7 +287,7 @@ export const OrdersScreen: React.FC<Props> = ({
                   </td>
                   <td className="py-3 px-2 text-right font-mono-code">{o.quantity ?? 1}</td>
                   <td className="py-3 px-2 text-right font-mono-code text-[#c9a84c]">
-                    ₹{o.amount.toLocaleString('en-IN')}
+                    {o.priceEstimated ? '~' : ''}₹{o.amount.toLocaleString('en-IN')}
                   </td>
                   <td className="py-3 px-2">
                     {readOnly ? (

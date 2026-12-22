@@ -41,7 +41,7 @@ export function countsAsRevenue(o: OrderItem): boolean {
 
 /** Units this order is currently holding out of stock. A return isn't put back automatically: it may be damaged. */
 export function unitsHeld(o: OrderItem): number {
-  return o.takesStock && o.status !== 'Cancelled' ? o.quantity || 0 : 0;
+  return o.takesStock && o.status !== 'Cancelled' ? (o.stockTaken ?? o.quantity ?? 0) : 0;
 }
 
 /** Applies a stock change from replacing `before` with `after`. Returns an error message if stock would go below zero. */
