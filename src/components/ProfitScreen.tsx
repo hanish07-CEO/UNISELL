@@ -219,7 +219,7 @@ export const ProfitScreen: React.FC<Props> = ({
         ))}
       </div>
       {(!ready || s.missing > 0) && (
-        <p className="text-xs text-[#f6a623] m-0">
+        <p className="text-xs text-[#f6a623]">
           {!ready
             ? 'Fill in your marketplace fees and product costs below to see your profit.'
             : `${s.missing} order${s.missing === 1 ? " isn't" : "s aren't"} counted, because the product, its cost or that marketplace's fees are missing.`}
@@ -229,7 +229,7 @@ export const ProfitScreen: React.FC<Props> = ({
       {ready && (
         <div className={`${cardCls} overflow-x-auto`}>
           <h3 className="text-sm font-semibold text-[#e8e6e0] m-0">Profit on one piece at today's price</h3>
-          <table className="w-full min-w-[480px] text-xs border-collapse mt-3">
+          <table className="w-full text-xs border-collapse mt-3">
             <thead>
               <tr className="text-[#a8aab8] border-b border-white/6">
                 <th className="py-2 px-2 font-normal text-left">Product</th>
