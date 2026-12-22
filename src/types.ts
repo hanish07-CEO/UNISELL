@@ -1,6 +1,6 @@
 export type PageView = 'landing' | 'login' | 'dashboard' | 'offline';
 
-export type DashboardScreen = 'overview' | 'products' | 'inventory' | 'analytics' | 'campaigns';
+export type DashboardScreen = 'overview' | 'products' | 'orders' | 'inventory' | 'analytics' | 'campaigns';
 
 export type PlatformCode = 'A' | 'F' | 'M' | 'O';
 
@@ -54,13 +54,30 @@ export interface MarketplaceListings {
   generatedAt?: string;
 }
 
+export type OrderPlatform = 'Amazon' | 'Flipkart' | 'Meesho' | 'ONDC';
+export type OrderStatus = 'Delivered' | 'In Transit' | 'Pending' | 'Returned' | 'Cancelled';
+
 export interface OrderItem {
   id: string;
   productName: string;
-  platform: 'Amazon' | 'Flipkart' | 'Meesho' | 'ONDC';
+  platform: OrderPlatform;
+  /** Order total in rupees. */
   amount: number;
-  status: 'Delivered' | 'In Transit' | 'Pending' | 'Cancelled';
+  status: OrderStatus;
+  /** YYYY-MM-DD for a seller's own orders; free text for sample orders. */
   date: string;
+  quantity?: number;
+  productId?: string;
+  category?: string;
+  /** Whether this order's units come out of the product's stock. */
+  takesStock?: boolean;
+}
+
+/** The seller's own store, kept safe while they look at the sample store. */
+export interface OwnStore {
+  products: ProductItem[];
+  campaigns: CampaignItem[];
+  orders: OrderItem[];
 }
 
 export interface AlertItem {

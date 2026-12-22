@@ -503,10 +503,27 @@ Return ONLY JSON with exactly this shape (use the key "bullets" for every platfo
               .slice(0, limits.kw),
           };
         };
+        // Apparel headings come in men/women pairs (6203/6204, 6103/6104...). If the AI picked
+        // the wrong side for who the garment is for, use the matching heading instead.
+        let hsn = str(parsed.hsn, 10).replace(/[^0-9]/g, '');
+        let hsnFixed = false;
+        const heading = Number(hsn.slice(0, 4));
+        if ((heading >= 6101 && heading <= 6108) || (heading >= 6201 && heading <= 6208)) {
+          const isMens = heading % 2 === 1;
+          if (isMens && /^(women|girls)$/i.test(product.targetGender)) {
+            hsn = String(heading + 1);
+            hsnFixed = true;
+          } else if (!isMens && /^(men|boys)$/i.test(product.targetGender)) {
+            hsn = String(heading - 1);
+            hsnFixed = true;
+          }
+        }
         const out: Record<string, unknown> = {
-          hsnSuggestion: str(parsed.hsn, 10).replace(/[^0-9]/g, ''),
-          hsnNote: clean(str(parsed.hsnReason, 240)),
-          hsnConfidence: ['high', 'medium', 'low'].includes(String(parsed.hsnConfidence))
+          hsnSuggestion: hsn,
+          hsnNote: hsnFixed
+            ? `Changed to the ${product.targetGender.toLowerCase()}'s heading ${hsn}, because the AI picked the wrong one.`
+            : clean(str(parsed.hsnReason, 240)),
+          hsnConfidence: !hsnFixed && ['high', 'medium', 'low'].includes(String(parsed.hsnConfidence))
             ? String(parsed.hsnConfidence)
             : 'low',
           generatedAt: new Date().toISOString(),

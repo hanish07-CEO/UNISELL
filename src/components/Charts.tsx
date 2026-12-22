@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { REVENUE_TREND_DATA, PLATFORM_SALES_DATA } from '../data/initialData';
+import { formatRupees, type PlatformSales, type TrendData } from '../lib/orders';
 
 function createSmoothPath(points: { x: number; y: number }[]): string {
   if (points.length === 0) return '';
@@ -17,8 +18,8 @@ function createSmoothPath(points: { x: number; y: number }[]): string {
   return d;
 }
 
-export const RevenueLineChart: React.FC<{ period: '7D' | '30D' | '90D' }> = ({ period }) => {
-  const dataset = REVENUE_TREND_DATA[period];
+export const RevenueLineChart: React.FC<{ period: '7D' | '30D' | '90D'; data?: TrendData }> = ({ period, data }) => {
+  const dataset = data ?? REVENUE_TREND_DATA[period];
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const width = 560;
@@ -31,8 +32,9 @@ export const RevenueLineChart: React.FC<{ period: '7D' | '30D' | '90D' }> = ({ p
   const chartH = height - padT - padB;
 
   const allVals = [...dataset.current, ...dataset.previous];
-  const maxVal = Math.max(...allVals) * 1.1;
-  const minVal = Math.min(...allVals) * 0.8;
+  const maxVal = Math.max(...allVals) * 1.1 || 1000;
+  // Real data always starts at zero so quiet days look quiet.
+  const minVal = data ? 0 : Math.min(...allVals) * 0.8;
 
   const getPoints = (arr: number[]) =>
     arr.map((v, i) => ({
@@ -50,7 +52,7 @@ export const RevenueLineChart: React.FC<{ period: '7D' | '30D' | '90D' }> = ({ p
     const val = minVal + t * (maxVal - minVal);
     return {
       y: padT + chartH - t * chartH,
-      label: val >= 100000 ? `₹${(val / 100000).toFixed(1)}L` : `₹${Math.round(val / 1000)}K`,
+      label: data ? formatRupees(val) : val >= 100000 ? `₹${(val / 100000).toFixed(1)}L` : `₹${Math.round(val / 1000)}K`,
     };
   });
 
@@ -116,11 +118,11 @@ export const RevenueLineChart: React.FC<{ period: '7D' | '30D' | '90D' }> = ({ p
           <div className="font-semibold text-[#e8e6e0] mb-1">{dataset.labels[hoverIdx]}</div>
           <div className="flex items-center gap-2 text-[#c9a84c] font-mono-code">
             <span className="w-2 h-2 rounded-full bg-[#c9a84c]" />
-            Current: ₹{(dataset.current[hoverIdx] / 1000).toFixed(1)}K
+            Current: {formatRupees(dataset.current[hoverIdx])}
           </div>
           <div className="flex items-center gap-2 text-[#4f8ef7] font-mono-code mt-0.5">
             <span className="w-2 h-2 rounded-full bg-[#4f8ef7]" />
-            Previous: ₹{(dataset.previous[hoverIdx] / 1000).toFixed(1)}K
+            Previous: {formatRupees(dataset.previous[hoverIdx])}
           </div>
         </div>
       )}
@@ -128,9 +130,11 @@ export const RevenueLineChart: React.FC<{ period: '7D' | '30D' | '90D' }> = ({ p
   );
 };
 
-export const PlatformDoughnutChart: React.FC = () => {
+type Slice = { label: string; value: number; color: string };
+
+export const PlatformDoughnutChart: React.FC<{ data?: Slice[]; total?: string }> = ({ data, total }) => {
   const [hovered, setHovered] = useState<number | null>(null);
-  const slices = [
+  const slices = data ?? [
     { label: 'Amazon', value: 43, color: '#ff9900' },
     { label: 'Flipkart', value: 29, color: '#2874f0' },
     { label: 'Meesho', value: 19, color: '#e94560' },
@@ -169,10 +173,10 @@ export const PlatformDoughnutChart: React.FC = () => {
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
           <span className="font-serif-display text-xl font-bold text-[#c9a84c] leading-none">
-            {hovered !== null ? `${slices[hovered].value}%` : '₹4.2L'}
+            {hovered !== null ? `${slices[hovered].value}%` : total ?? '₹4.2L'}
           </span>
           <span className="text-[10px] text-[#7a7d8a] mt-0.5">
-            {hovered !== null ? slices[hovered].label : '4 Channels'}
+            {hovered !== null ? slices[hovered].label : data ? 'Total sales' : '4 Channels'}
           </span>
         </div>
       </div>
@@ -241,10 +245,13 @@ export const StockMovementBarChart: React.FC = () => {
   );
 };
 
-export const PlatformSalesBarChart: React.FC<{ period: 'Monthly' | 'Quarterly' | 'Yearly' }> = ({ period }) => {
-  const data = PLATFORM_SALES_DATA[period];
+export const PlatformSalesBarChart: React.FC<{ period: 'Monthly' | 'Quarterly' | 'Yearly'; sales?: PlatformSales }> = ({
+  period,
+  sales,
+}) => {
+  const data = sales ?? PLATFORM_SALES_DATA[period];
   const allVals = [...data.amazon, ...data.flipkart, ...data.meesho, ...data.ondc];
-  const maxVal = Math.max(...allVals) * 1.08;
+  const maxVal = Math.max(...allVals) * 1.08 || 1;
 
   return (
     <div className="w-full h-full flex flex-col justify-between select-none">
@@ -293,9 +300,9 @@ export const PlatformSalesBarChart: React.FC<{ period: 'Monthly' | 'Quarterly' |
   );
 };
 
-export const CategoryDoughnutChart: React.FC = () => {
+export const CategoryDoughnutChart: React.FC<{ data?: Slice[] }> = ({ data }) => {
   const [hovered, setHovered] = useState<number | null>(null);
-  const categories = [
+  const categories = data ?? [
     { label: 'Sarees', value: 32, color: '#c9a84c' },
     { label: 'Kurtas', value: 24, color: '#4f8ef7' },
     { label: 'Lehengas', value: 18, color: '#3ecf8e' },
@@ -339,7 +346,7 @@ export const CategoryDoughnutChart: React.FC = () => {
             {hovered !== null ? `${categories[hovered].value}%` : '100%'}
           </span>
           <span className="text-[11px] text-[#7a7d8a]">
-            {hovered !== null ? categories[hovered].label : '6 Categories'}
+            {hovered !== null ? categories[hovered].label : `${categories.length} ${categories.length === 1 ? 'Category' : 'Categories'}`}
           </span>
         </div>
       </div>

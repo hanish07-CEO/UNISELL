@@ -17,7 +17,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp, type Firestore } from 'firebase/firestore';
-import type { UserProfile, ProductItem, CampaignItem } from '../types';
+import type { UserProfile, ProductItem, CampaignItem, OrderItem, OwnStore } from '../types';
 
 // Values come from Vite env vars (VITE_ prefix). The Firebase web config is
 // public by design; security comes from Firebase Auth rules + server checks.
@@ -166,6 +166,10 @@ export interface CloudStore {
   mode: 'sample' | 'fresh';
   products: ProductItem[];
   campaigns: CampaignItem[];
+  /** The seller's real orders. Always empty in sample mode. */
+  orders: OrderItem[];
+  /** The seller's own store, set aside while sample mode is on. */
+  own: OwnStore | null;
 }
 
 /** The signed-in user's id, or null for guests / demo mode. */
@@ -201,6 +205,10 @@ export async function loadCloudStore(uid: string): Promise<CloudStore | null> {
     mode: data.mode === 'fresh' ? 'fresh' : 'sample',
     products: Array.isArray(data.products) ? data.products : [],
     campaigns: Array.isArray(data.campaigns) ? data.campaigns : [],
+    orders: Array.isArray(data.orders) ? data.orders : [],
+    own: data.own && Array.isArray(data.own.products)
+      ? { products: data.own.products, campaigns: data.own.campaigns ?? [], orders: data.own.orders ?? [] }
+      : null,
   };
 }
 
