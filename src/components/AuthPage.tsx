@@ -159,16 +159,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }, 600);
   };
 
-  const handleSocialAuth = (provider: 'Google' | 'Facebook') => {
+  const handleSocialAuth = (provider: 'Google') => {
     setSiError('');
     setRegError('');
     if (isFirebaseConfigured) {
-      if (provider === 'Facebook') {
-        const msg = 'Facebook login is coming soon. Please use Google or email for now.';
-        setSiError(msg);
-        setRegError(msg);
-        return;
-      }
       setSiLoading(true);
       signInGoogle()
         .then((u) => triggerSuccessRedirect(toUserProfile(u)))
@@ -267,10 +261,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           <div className="hidden sm:flex flex-col gap-3 text-left">
             {[
-              { icon: '⚡', bold: '90%', rest: 'reduction in listing time' },
-              { icon: '🤖', bold: '5 AI Agents', rest: 'working 24/7' },
-              { icon: '📊', bold: 'Amazon · Flipkart · Meesho · ONDC', rest: '' },
-              { icon: '🇮🇳', bold: '9 Indian languages', rest: 'supported natively' },
+              { icon: '⚡', bold: 'AI-written listings', rest: 'for Amazon, Flipkart and Meesho' },
+              { icon: '🧾', bold: 'Orders and stock', rest: 'in one place' },
+              { icon: '₹', bold: 'Real profit', rest: 'after fees and returns' },
+              { icon: '✓', bold: 'Free', rest: 'during early access' },
             ].map((item, idx) => (
               <div
                 key={idx}
@@ -282,29 +276,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </span>
               </div>
             ))}
-          </div>
-
-          <div className="flex items-center mt-8 bg-[#c9a84c]/[0.08] border border-[#c9a84c]/25 rounded-xl overflow-hidden">
-            <div className="flex-1 text-center py-4 px-2">
-              <div className="font-serif-display text-2xl lg:text-3xl font-bold text-[#c9a84c] leading-none font-mono-code">
-                63M
-              </div>
-              <div className="text-[0.7rem] text-[#a8aab8] mt-1 tracking-wider">Indian SMEs</div>
-            </div>
-            <div className="w-px h-10 bg-[#c9a84c]/25" />
-            <div className="flex-1 text-center py-4 px-2">
-              <div className="font-serif-display text-2xl lg:text-3xl font-bold text-[#c9a84c] leading-none font-mono-code">
-                ₹345B
-              </div>
-              <div className="text-[0.7rem] text-[#a8aab8] mt-1 tracking-wider">Market 2030</div>
-            </div>
-            <div className="w-px h-10 bg-[#c9a84c]/25" />
-            <div className="flex-1 text-center py-4 px-2">
-              <div className="font-serif-display text-2xl lg:text-3xl font-bold text-[#c9a84c] leading-none font-mono-code">
-                4.2x
-              </div>
-              <div className="text-[0.7rem] text-[#a8aab8] mt-1 tracking-wider">Avg ROAS</div>
-            </div>
           </div>
         </div>
       </div>
@@ -464,7 +435,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <div className="flex-1 h-px bg-white/8" />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid gap-2.5">
                     <button
                       type="button"
                       onClick={() => handleSocialAuth('Google')}
@@ -490,25 +461,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       </svg>
                       Google
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSocialAuth('Facebook')}
-                      className="py-2.5 px-3 bg-[#161d2e] border border-white/8 hover:border-[#1877f2] hover:text-[#1877f2] rounded-lg text-xs font-medium text-[#a8aab8] flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24">
-                        <path
-                          d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"
-                          fill="#1877f2"
-                        />
-                      </svg>
-                      Facebook
-                    </button>
                   </div>
 
                   <div className="text-[0.72rem] text-[#7a7d8a] text-center mt-5">
                     By signing in you agree to our{' '}
                     <span className="text-[#c9a84c]">Terms</span> and{' '}
-                    <span className="text-[#c9a84c]">Privacy Policy</span>
+                    <span className="text-[#c9a84c]">Privacy Policy</span>. You can read both at the bottom of the home page.
                   </div>
                   <div className="font-mono-code text-[0.7rem] text-[#7a7d8a] text-center mt-4 tracking-wider">
                     ✦ UNISELL · Hanish
@@ -528,7 +486,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <span className="text-[#c9a84c] italic">UNISELL Account</span>
                   </h1>
                   <p className="text-[#7a7d8a] text-sm mb-6">
-                    14-day free trial · No credit card required
+                    Free during early access · No card needed
                   </p>
 
                   {regError && (
@@ -662,7 +620,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <div className="flex-1 h-px bg-white/8" />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid gap-2.5">
                     <button
                       type="button"
                       onClick={() => handleSocialAuth('Google')}
@@ -670,19 +628,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     >
                       Google
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSocialAuth('Facebook')}
-                      className="py-2.5 px-3 bg-[#161d2e] border border-white/8 hover:border-[#1877f2] hover:text-[#1877f2] rounded-lg text-xs font-medium text-[#a8aab8] flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                    >
-                      Facebook
-                    </button>
                   </div>
 
                   <div className="text-[0.72rem] text-[#7a7d8a] text-center mt-5">
                     By creating an account you agree to our{' '}
                     <span className="text-[#c9a84c]">Terms</span> and{' '}
-                    <span className="text-[#c9a84c]">Privacy Policy</span>
+                    <span className="text-[#c9a84c]">Privacy Policy</span>. You can read both at the bottom of the home page.
                   </div>
                   <div className="font-mono-code text-[0.7rem] text-[#7a7d8a] text-center mt-4 tracking-wider">
                     ✦ UNISELL · Hanish

@@ -20,6 +20,18 @@ const FRESH_STORE_CONTEXT = `You are UNISELL AI Assistant for an Indian seller w
 Their store is new: use only the live store state given below and never invent sales, orders or revenue figures.
 Reply concisely (under 110 words) with Indian Rupees (₹) and actionable bullets.`;
 
+// Visitors on the home page don't have a store yet, so the AI answers about UNISELL itself.
+const HOME_CONTEXT = `You are the assistant on the UNISELL home page, talking to a visitor who may sell online in India.
+Use only these facts about UNISELL:
+- Works today: AI writes listings for Amazon, Flipkart and Meesho and gives a file for each, which the seller uploads in their own seller account; product photo upload; orders added by hand or imported from Amazon, Flipkart or Meesho report files (CSV or TXT); stock that updates with orders; low stock warnings; sales charts; profit after fees, shipping, packing, GST and returns; an AI chat inside the dashboard.
+- Not available yet: connecting seller accounts, automatic listing, automatic order or stock sync, ONDC listing files, ad management, customer support replies.
+- Price: free during early access, no card needed. To start: click "Start free", create an account, choose the seller's own store, then add a product. "Try the demo" shows sample data.
+Never claim anything else, never invent numbers, customers, partners, dates or a way to contact the team, and never say you can see the visitor's store. General selling advice is fine if you keep it general.
+Reply in simple words, under 90 words, in the visitor's language.`;
+
+const HOME_FALLBACK =
+  "I can't answer live right now, but here's the short version: UNISELL writes your Amazon, Flipkart and Meesho listings with AI, keeps orders and stock together, and shows your real profit. You upload the listing files yourself for now. It's free during early access. Click **Start free** or **Try the demo** to have a look.";
+
 function generateSmartFallback(message: string, storeContext?: string): string {
   const lower = message.toLowerCase();
 
@@ -227,7 +239,12 @@ async function startServer() {
     const message: string = body.message;
     // Dashboards in "fresh store" mode send sampleStore: false; everything else gets the demo store.
     const useSampleStore = body.sampleStore !== false;
-    const systemContext = useSampleStore ? COMPACT_STORE_CONTEXT : FRESH_STORE_CONTEXT;
+    const isHomePage = body.page === 'home';
+    const systemContext = isHomePage
+      ? HOME_CONTEXT
+      : useSampleStore
+        ? COMPACT_STORE_CONTEXT
+        : FRESH_STORE_CONTEXT;
     const history = cleanHistory(body.history);
     const storeContext =
       typeof body.storeContext === 'string' ? body.storeContext.slice(0, MAX_CONTEXT_CHARS) : undefined;
@@ -344,7 +361,11 @@ async function startServer() {
       }
     }
 
-    // 3. Instant Store Intelligence Engine Fallback
+    // 3. Fallback when no live AI answered
+    if (isHomePage) {
+      res.json({ reply: HOME_FALLBACK, source: 'fallback' });
+      return;
+    }
     if (!useSampleStore) {
       res.json({
         reply:

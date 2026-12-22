@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   HeartHandshake,
   Globe,
@@ -292,37 +292,37 @@ interface TileSpec {
 const TILE_ITEMS: TileSpec[] = [
   {
     id: 'handshake',
-    label: 'Unified Onboarding',
+    label: 'One place for everything',
     icon: <HeartHandshake className="size-full text-[#e8e6e0]" />,
     bgClass: 'from-orange-600 via-rose-600 to-violet-600',
   },
   {
     id: 'globe',
-    label: 'Pan-India ONDC & Marketplaces',
+    label: 'Four marketplaces',
     icon: <Globe className="size-full text-[#e8e6e0]" />,
     bgClass: 'from-cyan-500 via-blue-500 to-indigo-500',
   },
   {
     id: 'chart',
-    label: 'Predictive ML Analytics',
+    label: 'Sales and profit',
     icon: <BarChart2 className="size-full text-[#e8e6e0]" />,
     bgClass: 'from-green-500 via-teal-500 to-emerald-600',
   },
   {
     id: 'shield',
-    label: 'Inventory Protection',
+    label: 'Low stock warnings',
     icon: <ShieldCheck className="size-full text-[#e8e6e0]" />,
     bgClass: 'from-yellow-400 via-orange-500 to-yellow-600',
   },
   {
     id: 'zap',
-    label: 'Instant AI Listing Sync',
+    label: 'AI-written listings',
     icon: <Zap className="size-full text-[#e8e6e0]" />,
     bgClass: 'from-orange-600 via-rose-600 to-violet-600',
   },
   {
     id: 'file',
-    label: 'Automated GST & Catalogs',
+    label: 'Order reports',
     icon: <FileText className="size-full text-[#e8e6e0]" />,
     bgClass: 'from-amber-500 via-yellow-500 to-orange-400',
   },
@@ -373,8 +373,6 @@ export const MarqueeTileMatrixCTA: React.FC<{
   onStartTrial: () => void;
   onOpenCommandCenter: () => void;
 }> = ({ onStartTrial, onOpenCommandCenter }) => {
-  const [hoveredMetric, setHoveredMetric] = useState<string | null>(null);
-
   return (
     <section
       id="cta"
@@ -409,18 +407,16 @@ export const MarqueeTileMatrixCTA: React.FC<{
                 Stop wasting time on manual listings.
               </h2>
               <p className="mt-2.5 text-sm sm:text-base text-[#a8aab8]">
-                Start your 14-day free trial. List once across Amazon, Flipkart, Meesho &amp; ONDC — no credit card required.
+                Add a product once and get listings for Amazon, Flipkart and Meesho. Free during early access, no card needed.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={onStartTrial}
-                  onMouseEnter={() => setHoveredMetric('trial')}
-                  onMouseLeave={() => setHoveredMetric(null)}
                   className="inline-flex items-center justify-center whitespace-nowrap text-sm font-bold transition-all duration-200 border border-[#c9a84c] bg-[#c9a84c] hover:bg-[#e8c97a] text-[#0b0f1a] shadow-[0_0_30px_rgba(201,168,76,0.35)] h-11 group rounded-[2rem] px-7 cursor-pointer"
                 >
-                  <span>Get Started Free</span>
+                  <span>Start free</span>
                   <ChevronRight className="ml-1.5 size-4 transition-transform duration-300 ease-out group-hover:translate-x-1" />
                 </button>
 
@@ -429,16 +425,10 @@ export const MarqueeTileMatrixCTA: React.FC<{
                   onClick={onOpenCommandCenter}
                   className="inline-flex items-center justify-center whitespace-nowrap text-sm font-medium transition-colors border border-[#c9a84c]/35 bg-[#0b0f1a]/80 hover:bg-[#1a2236] hover:border-[#c9a84c] text-[#e8e6e0] h-11 group rounded-[2rem] px-6 backdrop-blur-md cursor-pointer"
                 >
-                  <span>Explore Command Center</span>
+                  <span>Try the demo</span>
                   <ChevronRight className="ml-1 size-4 text-[#c9a84c] transition-transform duration-300 ease-out group-hover:translate-x-1" />
                 </button>
               </div>
-
-              {hoveredMetric === 'trial' && (
-                <div className="mt-2 text-xs text-[#c9a84c] font-mono-code">
-                  Instant OAuth setup in under 120 seconds · Cancel anytime
-                </div>
-              )}
             </div>
 
             {/* Radial backdrop blur behind text */}

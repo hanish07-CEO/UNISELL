@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, ChevronRight, Loader2, Sparkles } from 'lucide-react';
+import { Check, ChevronRight, Sparkles } from 'lucide-react';
 import { PageView, DashboardScreen } from '../types';
 import { usePWAInstall } from './EngagementEffects';
 import {
@@ -14,98 +14,38 @@ interface LandingPageProps {
   onNavigate: (page: PageView, options?: { tab?: 'si' | 'reg'; screen?: DashboardScreen }) => void;
 }
 
-interface PricingPlan {
-  id: string;
-  tierLabel: string;
-  name: string;
-  description: string;
-  monthlyPrice: number;
-  yearlyPrice: number;
-  isMostPopular: boolean;
-  features: string[];
-}
+// Keep this page to what UniSell really does today. Anything planned goes in COMING_NEXT.
+const FREE_NOW = [
+  'AI-written listings for Amazon, Flipkart and Meesho',
+  'Upload files with your photos already in them',
+  'Orders by hand or from your report files',
+  'Stock that updates with every order',
+  'Profit after fees, shipping, GST and returns',
+  'AI chat that knows your store',
+];
 
-const PRICING_PLANS: PricingPlan[] = [
-  {
-    id: 'price_uday',
-    tierLabel: 'Basic · Starter',
-    name: 'Uday',
-    description: 'A foundational plan for D2C startups and individual Indian sellers',
-    monthlyPrice: 999,
-    yearlyPrice: 9990,
-    isMostPopular: false,
-    features: [
-      '2 marketplace integrations (Amazon + Flipkart)',
-      'Up to 500 active product listings',
-      'AI-powered analytics dashboard',
-      'Multilingual support (Hindi + English)',
-      'Automated GST invoice sync',
-    ],
-  },
-  {
-    id: 'price_pragati',
-    tierLabel: 'Premium · Most Popular',
-    name: 'Pragati',
-    description: 'A high-growth plan for scaling multi-channel D2C brands',
-    monthlyPrice: 2999,
-    yearlyPrice: 29990,
-    isMostPopular: true,
-    features: [
-      'All 5 marketplace integrations + ONDC',
-      'Unlimited product listings & SKUs',
-      'AI Mapping Agent 2.0 & Inventory Optimizer',
-      'AI Campaign Manager (Amazon + Meta Ads)',
-      '9 Indian regional languages supported',
-      'Priority seller support',
-    ],
-  },
-  {
-    id: 'price_udyog',
-    tierLabel: 'Enterprise',
-    name: 'Udyog',
-    description: 'An enterprise plan with advanced AI workflows for large organizations',
-    monthlyPrice: 5999,
-    yearlyPrice: 59990,
-    isMostPopular: false,
-    features: [
-      'Custom AI catalog & pricing solutions',
-      '24/7 dedicated account manager',
-      'Unlimited warehouses & multi-GSTIN',
-      'Access to all 5 autonomous AI agents',
-      'Custom ERP / Tally / SAP integrations',
-      'Data security and compliance SLA',
-    ],
-  },
-  {
-    id: 'price_samrat',
-    tierLabel: 'Ultimate',
-    name: 'Samrat',
-    description: 'The ultimate plan with bespoke AI features for industry leaders',
-    monthlyPrice: 8999,
-    yearlyPrice: 89990,
-    isMostPopular: false,
-    features: [
-      'Bespoke AI development & model fine-tuning',
-      'White-glove onboarding & support',
-      'Unlimited projects, brands & storefronts',
-      'Priority access to new AI tools',
-      'Custom marketplace & logistics integrations',
-      'Highest data security and compliance',
-    ],
-  },
+const PLANNED_PLANS = [
+  { name: 'Uday', price: '₹999' },
+  { name: 'Pragati', price: '₹2,999' },
+  { name: 'Udyog', price: '₹5,999' },
+  { name: 'Samrat', price: '₹8,999' },
+];
+
+const COMING_NEXT = [
+  'Orders coming in from your seller accounts by themselves',
+  'Stock updating on every marketplace after a sale',
+  'Listings going live without uploading a file',
+  'Listing files for ONDC',
+  'Help with ads and customer messages',
+  'Hindi and other Indian languages',
 ];
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [infoModal, setInfoModal] = useState<'privacy' | 'terms' | 'contact' | 'faq' | null>(null);
-  const [contactEmail, setContactEmail] = useState('');
-  const [contactCompany, setContactCompany] = useState('');
-  const [contactSent, setContactSent] = useState(false);
+  const [infoModal, setInfoModal] = useState<'privacy' | 'terms' | 'faq' | null>(null);
   const [heroShowcaseTab, setHeroShowcaseTab] = useState<'overview' | 'mapping' | 'inventory'>(
     'overview'
   );
-  const [billingInterval, setBillingInterval] = useState<'month' | 'year'>('month');
-  const [subscribingPlanId, setSubscribingPlanId] = useState<string | null>(null);
 
   const { isInstallable, install } = usePWAInstall();
 
@@ -117,38 +57,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
     }
   };
 
-  const handleSubscribeClick = (planId: string) => {
-    if (subscribingPlanId) return;
-    setSubscribingPlanId(planId);
-    setTimeout(() => {
-      setSubscribingPlanId(null);
-      onNavigate('login', { tab: 'reg' });
-    }, 650);
-  };
-
-  const handleContactSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!contactEmail.includes('@')) return;
-    setContactSent(true);
-    setTimeout(() => {
-      setContactSent(false);
-      setContactEmail('');
-      setContactCompany('');
-      setInfoModal(null);
-    }, 1800);
-  };
-
-  const tickerPlatforms = [
-    'Amazon India',
-    'Flipkart',
-    'Meesho',
-    'ONDC',
-    'JioMart',
-    'Snapdeal',
-    'Meta Ads',
-    'Google Shopping',
-  ];
-
   const features: {
     icon: string;
     num: string;
@@ -158,52 +66,52 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
     screen: DashboardScreen;
   }[] = [
     {
-      icon: '🗺️',
-      num: '01. AI MAPPING AGENT',
-      title: 'Unified Dashboard',
-      desc: 'Single dashboard to manage products, inventory, marketing, and customer engagement across all platforms simultaneously.',
-      badge: '↓ 90% Time Reduction',
-      screen: 'overview',
-    },
-    {
       icon: '⚡',
-      num: '02. AI PRODUCT LISTING',
-      title: 'AI Product Listing',
-      desc: 'Upload once — AI automatically maps, formats, and lists your products across Amazon, Flipkart, Meesho, and ONDC in seconds.',
-      badge: '5 Platforms, 1 Upload',
+      num: '01. LISTINGS',
+      title: 'AI writes your listings',
+      desc: 'Add a product once. AI writes a separate title, points and description for Amazon, Flipkart and Meesho, and gives you a file to upload for each.',
+      badge: '3 listing files from 1 product',
       screen: 'products',
     },
     {
+      icon: '🧾',
+      num: '02. ORDERS',
+      title: 'All your orders together',
+      desc: 'Upload the order report you download from Amazon, Flipkart or Meesho, or add orders by hand. Uploading the same file twice never counts an order twice.',
+      badge: 'Customer details are never saved',
+      screen: 'orders',
+    },
+    {
       icon: '📦',
-      num: '03. AI INVENTORY OPTIMIZER',
-      title: 'Inventory Optimizer',
-      desc: 'Predictive analytics for demand forecasting and stock alerts. Prevent stockouts and overstock situations automatically.',
-      badge: '↓ 30% Stock Reduction',
+      num: '03. STOCK',
+      title: 'Stock that keeps up',
+      desc: 'New orders lower your stock, and cancelled ones put it back. You get a warning when only 10 or fewer are left.',
+      badge: 'Low stock warnings',
       screen: 'inventory',
     },
     {
+      icon: '₹',
+      num: '04. PROFIT',
+      title: 'Your real profit',
+      desc: 'Fill in your costs and marketplace fees, and see what you really keep after commission, shipping, packing, GST and returns.',
+      badge: 'Warns you about loss-making prices',
+      screen: 'analytics',
+    },
+    {
       icon: '📊',
-      num: '04. AI ANALYTICS',
-      title: 'Analytics & Insights',
-      desc: 'Real-time predictive insights on sales trends and market opportunities using ML — across all your channels in one view.',
-      badge: 'Real-Time ML Insights',
+      num: '05. ANALYTICS',
+      title: 'Sales by marketplace',
+      desc: 'See which marketplace, category and product brings in the most, by month, quarter or year.',
+      badge: 'Built from your own orders',
       screen: 'analytics',
     },
     {
       icon: '🤖',
-      num: '05. AI CUSTOMER SERVICE',
-      title: 'Multilingual Support',
-      desc: '24/7 multilingual chatbot supporting 9 Indian languages — handles customer queries, returns, and support autonomously.',
-      badge: '↓ 80% Cost Reduction',
+      num: '06. AI CHAT',
+      title: 'Ask about your store',
+      desc: 'Ask what to restock or which marketplace is doing best. The answers use your own stock, sales and profit.',
+      badge: 'Uses your store data',
       screen: 'overview',
-    },
-    {
-      icon: '📣',
-      num: '06. AI CAMPAIGN MANAGER',
-      title: 'Campaign Manager',
-      desc: 'Automated ad optimization across Amazon and Meta Ads. AI continuously optimizes bids and creatives for maximum ROAS.',
-      badge: '↑ 25% ROAS Improvement',
-      screen: 'campaigns',
     },
   ];
 
@@ -257,10 +165,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
           </button>
           <button
             type="button"
-            onClick={() => scrollToSection('market')}
+            onClick={() => scrollToSection('ready')}
             className="text-[#8a8c96] hover:text-[#c9a84c] text-sm font-medium tracking-wider transition-colors cursor-pointer bg-transparent border-none whitespace-nowrap"
           >
-            Market
+            What's ready
           </button>
           <button
             type="button"
@@ -294,7 +202,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             onClick={() => onNavigate('login', { tab: 'reg' })}
             className="bg-[#c9a84c] hover:bg-[#e8c97a] text-[#0b0f1a] px-4 sm:px-5 py-2 rounded font-semibold text-xs sm:text-sm tracking-wide transition-colors cursor-pointer border-none whitespace-nowrap"
           >
-            Start Free Trial
+            Start free
           </button>
           <button
             type="button"
@@ -333,10 +241,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
           </button>
           <button
             type="button"
-            onClick={() => scrollToSection('market')}
+            onClick={() => scrollToSection('ready')}
             className="text-left text-[#8a8c96] hover:text-[#c9a84c] text-sm py-2 border-b border-[#c9a84c]/15 bg-transparent"
           >
-            Market
+            What's ready
           </button>
           <button
             type="button"
@@ -346,7 +254,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             }}
             className="text-left text-[#c9a84c] font-semibold text-sm py-2 bg-transparent"
           >
-            Open Live Command Center →
+            Try the demo →
           </button>
         </div>
       )}
@@ -392,7 +300,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
         >
           <Sparkles className="size-3.5 text-[#c9a84c]" />
           <span className="unisell-shimmer-text font-medium tracking-wide">
-            Introducing UNISELL AI 2.0 — List Once, Sell Everywhere
+            Early access: free while we're building
           </span>
           <ChevronRight className="ml-0.5 size-3.5 text-[#c9a84c] transition-transform duration-300 ease-in-out group-hover:translate-x-0.5" />
         </button>
@@ -406,7 +314,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
 
         {/* Hero Subtitle */}
         <p className="gravity-target relative z-10 mt-6 mx-auto text-base sm:text-lg md:text-xl text-[#8a8c96] max-w-[620px] leading-[1.7] text-balance unisell-fade-up">
-          UNISELL empowers 63 million Indian SMEs to manage Amazon, Flipkart, Meesho &amp; ONDC from a single intelligent command center — reducing operations by 90%.
+          Write your marketplace listings with AI, keep orders and stock in one place, and see what you really earn. Made for Indian online sellers.
         </p>
 
         {/* Hero Actions */}
@@ -416,7 +324,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             onClick={() => onNavigate('login', { tab: 'reg' })}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 bg-[#c9a84c] hover:bg-[#e8c97a] text-[#0b0f1a] px-8 py-3.5 rounded-lg font-bold text-[0.95rem] cursor-pointer border-none transition-all hover:-translate-y-0.5 shadow-[0_0_30px_rgba(201,168,76,0.3)] group whitespace-nowrap"
           >
-            <span>Get Started for Free</span>
+            <span>Start free</span>
             <ChevronRight className="size-4 transition-transform duration-300 ease-in-out group-hover:translate-x-1" />
           </button>
           <button
@@ -424,39 +332,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             onClick={() => onNavigate('dashboard', { screen: 'overview' })}
             className="w-full sm:w-auto bg-[#111827]/70 hover:border-[#c9a84c] hover:text-[#c9a84c] text-[#e8e6e0] px-8 py-3.5 rounded-lg font-medium text-[0.95rem] cursor-pointer border border-[#c9a84c]/25 transition-colors whitespace-nowrap backdrop-blur-sm"
           >
-            Launch Live Demo
+            Try the demo
           </button>
         </div>
 
-        {/* Hero Stats */}
+        {/* Hero facts */}
         <div className="gravity-target relative z-10 flex flex-wrap items-center justify-center gap-6 sm:gap-12 mt-14 unisell-fade-up">
-          <div className="text-center">
-            <div className="font-serif-display text-3xl sm:text-[2.4rem] font-bold text-[#c9a84c] leading-none font-mono-code">
-              90%
+          {[
+            { value: '3', label: 'Listing files from 1 product' },
+            { value: '4', label: 'Marketplaces tracked together' },
+            { value: '₹0', label: 'During early access' },
+          ].map((fact) => (
+            <div key={fact.label} className="text-center">
+              <div className="text-3xl sm:text-[2.4rem] font-bold text-[#c9a84c] leading-none font-mono-code">
+                {fact.value}
+              </div>
+              <div className="text-xs text-[#a8aab8] mt-1.5">{fact.label}</div>
             </div>
-            <div className="text-xs text-[#8a8c96] mt-1.5 tracking-wider">Time Saved</div>
-          </div>
-          <div className="hidden sm:block w-px h-10 bg-[#c9a84c]/20" />
-          <div className="text-center">
-            <div className="font-serif-display text-3xl sm:text-[2.4rem] font-bold text-[#c9a84c] leading-none font-mono-code">
-              5
-            </div>
-            <div className="text-xs text-[#8a8c96] mt-1.5 tracking-wider">AI Agents</div>
-          </div>
-          <div className="hidden sm:block w-px h-10 bg-[#c9a84c]/20" />
-          <div className="text-center">
-            <div className="font-serif-display text-3xl sm:text-[2.4rem] font-bold text-[#c9a84c] leading-none font-mono-code">
-              ₹345B
-            </div>
-            <div className="text-xs text-[#8a8c96] mt-1.5 tracking-wider">Market by 2030</div>
-          </div>
-          <div className="hidden sm:block w-px h-10 bg-[#c9a84c]/20" />
-          <div className="text-center">
-            <div className="font-serif-display text-3xl sm:text-[2.4rem] font-bold text-[#c9a84c] leading-none font-mono-code">
-              9
-            </div>
-            <div className="text-xs text-[#8a8c96] mt-1.5 tracking-wider">Indian Languages</div>
-          </div>
+          ))}
         </div>
 
         {/* 3D PERSPECTIVE HERO COMMAND CENTER SHOWCASE WITH BORDER-BEAM & IMAGE-GLOW (from startup-template-sage.vercel.app) */}
@@ -482,7 +375,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 <span className="w-3 h-3 rounded-full bg-[#febc2e]" />
                 <span className="w-3 h-3 rounded-full bg-[#28c840]" />
                 <span className="ml-2 font-mono-code text-xs text-[#8a8c96]">
-                  app.unisell.in — AI Command Center
+                  Preview with sample data
                 </span>
               </div>
 
@@ -497,7 +390,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                       : 'text-[#8a8c96] hover:text-[#e8e6e0] bg-transparent'
                   }`}
                 >
-                  Live Overview
+                  Overview
                 </button>
                 <button
                   type="button"
@@ -508,7 +401,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                       : 'text-[#8a8c96] hover:text-[#e8e6e0] bg-transparent'
                   }`}
                 >
-                  AI Listing Sync
+                  Listings
                 </button>
                 <button
                   type="button"
@@ -519,7 +412,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                       : 'text-[#8a8c96] hover:text-[#e8e6e0] bg-transparent'
                   }`}
                 >
-                  Inventory Radar
+                  Stock
                 </button>
               </div>
 
@@ -528,7 +421,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 onClick={() => onNavigate('dashboard', { screen: 'overview' })}
                 className="text-xs font-mono-code text-[#c9a84c] hover:text-[#e8c97a] bg-transparent border-none cursor-pointer whitespace-nowrap"
               >
-                Open Full Screen ↗
+                Open the demo ↗
               </button>
             </div>
 
@@ -538,26 +431,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 <div className="space-y-5">
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                     {[
-                      {
-                        label: 'TOTAL GMV (30D)',
-                        val: '₹4,24,800',
-                        delta: '+18.4% vs last month',
-                      },
-                      {
-                        label: 'ORDERS SYNCED TODAY',
-                        val: '347',
-                        delta: 'Zero manual entry · 4 channels',
-                      },
-                      {
-                        label: 'ACTIVE MULTI-LISTINGS',
-                        val: '1,284',
-                        delta: '99.4% catalog health score',
-                      },
-                      {
-                        label: 'BLENDED AD ROAS',
-                        val: '4.2x',
-                        delta: '+25% via AI Campaign Agent',
-                      },
+                      { label: 'SALES THIS MONTH', val: '₹4.2L', delta: 'Across 4 marketplaces' },
+                      { label: 'ORDERS TODAY', val: '347', delta: 'All in one list' },
+                      { label: 'PRODUCTS', val: '1,284', delta: 'Added once each' },
+                      { label: 'PROFIT MARGIN', val: '28.4%', delta: 'After fees and returns' },
                     ].map((stat) => (
                       <div
                         key={stat.label}
@@ -579,10 +456,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                     <div className="rounded-xl border border-white/10 bg-[#0b0f1a]/80 p-5">
                       <div className="flex items-center justify-between mb-4">
                         <span className="text-xs font-mono-code text-[#8a8c96]">
-                          REAL-TIME CHANNEL VELOCITY (AMAZON · FLIPKART · MEESHO · ONDC)
-                        </span>
-                        <span className="text-xs text-[#3ecf8e] font-mono-code">
-                          ● Live Telemetry
+                          SALES BY MONTH
                         </span>
                       </div>
                       <div className="flex items-end gap-2.5 h-32 pt-4">
@@ -596,24 +470,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                       </div>
                     </div>
 
-                    {/* Active Autonomous Agents Status */}
+                    {/* Alerts */}
                     <div className="rounded-xl border border-white/10 bg-[#0b0f1a]/80 p-5 flex flex-col justify-between gap-2.5">
                       <div className="text-xs font-mono-code text-[#8a8c96] mb-1">
-                        AUTONOMOUS AI AGENTS
+                        THINGS TO CHECK
                       </div>
                       {[
-                        {
-                          name: 'AI Mapping Agent 2.0',
-                          state: 'Synced 8 SKUs across 4 channels',
-                        },
-                        {
-                          name: 'Inventory Forecaster',
-                          state: 'Diwali surge alert: Banarasi Silk',
-                        },
-                        {
-                          name: 'Multilingual Support Bot',
-                          state: 'Resolved 142 Hindi & Tamil queries',
-                        },
+                        { name: 'Chanderi Cotton Dupatta', state: 'Only 4 left in stock' },
+                        { name: 'Kundan Bridal Necklace', state: 'Loses ₹35 a piece on Flipkart' },
+                        { name: 'Chikankari Kurta Set', state: 'Listings ready to download' },
                       ].map((ag) => (
                         <div
                           key={ag.name}
@@ -623,7 +488,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                             <div className="text-xs font-semibold text-[#e8e6e0]">{ag.name}</div>
                             <div className="text-[11px] text-[#8a8c96]">{ag.state}</div>
                           </div>
-                          <span className="text-[11px] font-mono-code text-[#3ecf8e]">Active</span>
                         </div>
                       ))}
                     </div>
@@ -638,22 +502,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                       sku: 'SAR-BNR-001',
                       title: 'Banarasi Silk Saree — Royal Blue',
                       price: '₹4,299',
-                      channels: 'Amazon · Flipkart · Meesho · ONDC',
-                      status: 'Mapped in 3.2s',
+                      channels: 'Amazon · Flipkart · Meesho',
+                      status: '3 listing files ready',
                     },
                     {
                       sku: 'KUR-CHK-002',
                       title: 'Lucknowi Chikankari Kurta Set',
                       price: '₹1,849',
                       channels: 'Amazon · Flipkart · Meesho',
-                      status: 'HSN & GST Verified',
+                      status: 'HSN code suggested, please confirm',
                     },
                     {
                       sku: 'JWL-KND-004',
                       title: 'Jaipuri Kundan Bridal Necklace',
                       price: '₹3,499',
-                      channels: 'Amazon · Flipkart · ONDC',
-                      status: '9 Regional Titles Ready',
+                      channels: 'Amazon · Flipkart · Meesho',
+                      status: '3 listing files ready',
                     },
                   ].map((item) => (
                     <div
@@ -682,20 +546,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                     {
                       product: 'Chanderi Cotton Dupatta',
                       stock: '4 units left',
-                      forecast: 'Depletes in 36 hours · Reorder 120 units',
-                      urgency: 'Critical Low Stock',
+                      forecast: 'Time to restock',
+                      urgency: 'Running low',
                     },
                     {
                       product: 'Banarasi Silk Saree - Royal Blue',
                       stock: '48 units in stock',
-                      forecast: '+64% wedding season velocity predicted',
-                      urgency: 'Optimal Buffer',
+                      forecast: '6 sold this week',
+                      urgency: 'In stock',
                     },
                     {
                       product: 'Kolhapuri Handcrafted Mojari',
                       stock: '19 units in stock',
-                      forecast: 'Auto-synced across 4 marketplace warehouses',
-                      urgency: 'Synced Live',
+                      forecast: '1 cancelled order put back',
+                      urgency: 'In stock',
                     },
                   ].map((inv) => (
                     <div
@@ -721,73 +585,46 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* TRUSTED BY TEAMS & MARKETPLACES SECTION (#clients from startup-template-sage.vercel.app) */}
+      {/* MARKETPLACES */}
       <section
         id="clients"
         className="relative z-10 text-center mx-auto max-w-[80rem] px-6 md:px-8 pt-6 pb-8"
       >
-        <div className="mx-auto max-w-screen-xl px-4 md:px-8">
-          <h2 className="text-center text-xs sm:text-sm font-mono-code font-semibold tracking-[0.2em] text-[#8a8c96] uppercase">
-            INTEGRATED WITH INDIA&apos;S LEADING COMMERCE &amp; LOGISTICS INFRASTRUCTURE
-          </h2>
-          <div className="mt-8">
-            <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-6 md:gap-x-16 list-none p-0 m-0">
-              {[
-                { name: 'AMAZON INDIA', sub: 'SP-API Partner' },
-                { name: 'FLIPKART', sub: 'Seller Hub Sync' },
-                { name: 'MEESHO', sub: '0% Commission Feed' },
-                { name: 'ONDC NETWORK', sub: 'Protocol Ready' },
-                { name: 'SHIPROCKET', sub: 'Auto-Dispatch' },
-                { name: 'RAZORPAY', sub: 'Instant Settlements' },
-              ].map((brand) => (
-                <li
-                  key={brand.name}
-                  className="group flex flex-col items-center opacity-75 hover:opacity-100 transition-opacity"
-                >
-                  <span className="font-serif-display text-lg sm:text-xl font-bold tracking-[0.12em] text-[#e8e6e0] group-hover:text-[#c9a84c] transition-colors">
-                    {brand.name}
-                  </span>
-                  <span className="text-[10px] font-mono-code text-[#8a8c96] tracking-wider">
-                    {brand.sub}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        <h2 className="text-center text-sm font-semibold text-[#a8aab8]">For sellers on</h2>
+        <ul className="mt-8 flex flex-wrap items-start justify-center gap-x-10 gap-y-6 md:gap-x-16 list-none p-0 m-0">
+          {[
+            { name: 'Amazon', sub: 'Listing files and orders' },
+            { name: 'Flipkart', sub: 'Listing files and orders' },
+            { name: 'Meesho', sub: 'Listing files and orders' },
+            { name: 'ONDC', sub: 'Orders added by hand' },
+          ].map((m) => (
+            <li key={m.name} className="flex flex-col items-center gap-1">
+              <span className="font-serif-display text-xl sm:text-2xl font-bold text-[#e8e6e0]">{m.name}</span>
+              <span className="text-xs text-[#a8aab8]">{m.sub}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-6 text-xs text-[#a8aab8]">
+          UNISELL is independent and isn&apos;t a partner of these marketplaces.
+        </p>
       </section>
 
       {/* CURVED PLANETARY HORIZON SPHERE MASK (from startup-template-sage.vercel.app) */}
       <SphereMask />
 
-      {/* PLATFORMS TICKER */}
-      <div className="border-t border-b border-[#c9a84c]/20 py-4 overflow-hidden bg-[#c9a84c]/[0.03] relative z-10">
-        <div className="unisell-ticker-track">
-          {[...tickerPlatforms, ...tickerPlatforms].map((plat, idx) => (
-            <div
-              key={idx}
-              className="flex items-center gap-2.5 text-[#8a8c96] text-sm font-medium tracking-wider"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#c9a84c]" />
-              <span>{plat}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
       {/* FEATURES SECTION */}
       <section id="features" className="py-24 px-[5%] bg-[#111827]/90 relative z-10">
         <div className="max-w-7xl mx-auto">
           <div className="font-mono-code text-xs text-[#c9a84c] tracking-[0.18em] uppercase mb-3">
-            01. Core Intelligence
+            Features
           </div>
           <h2 className="font-serif-display text-[clamp(2rem,4vw,3.2rem)] font-bold leading-[1.15]">
-            Five AI Agents,
+            Less typing,
             <br />
-            <span className="italic font-normal">One Command Center</span>
+            <span className="italic font-normal">fewer surprises</span>
           </h2>
           <p className="text-[#8a8c96] mt-3 max-w-[520px] leading-[1.7]">
-            A comprehensive suite of intelligent agents automating the entire D2C e-commerce value chain for Indian SMEs.
+            Everything here works today. Click any of them to see it in the demo.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[1.5px] mt-14 border border-[#c9a84c]/20 rounded-xl overflow-hidden bg-[#c9a84c]/20">
@@ -814,7 +651,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 </h3>
                 <p className="text-[#8a8c96] text-sm leading-[1.7]">{f.desc}</p>
                 <div className="mt-5 text-[#c9a84c] text-xs font-semibold tracking-wider">
-                  {f.badge} · <span className="underline">Explore in Command Center →</span>
+                  {f.badge} · <span className="underline">See it in the demo →</span>
                 </div>
               </div>
             ))}
@@ -826,7 +663,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
       <section id="how" className="py-24 px-[5%] bg-[#0b0f1a] relative z-10">
         <div className="max-w-7xl mx-auto">
           <div className="font-mono-code text-xs text-[#c9a84c] tracking-[0.18em] uppercase mb-3">
-            02. Process
+            How it works
           </div>
           <h2 className="font-serif-display text-[clamp(2rem,4vw,3.2rem)] font-bold leading-[1.15]">
             Up and running
@@ -834,7 +671,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             <span className="italic font-normal">in 3 steps</span>
           </h2>
           <p className="text-[#8a8c96] mt-3 max-w-[520px] leading-[1.7]">
-            Designed for non-technical users. No coding. No complexity. Just results.
+            You don't need to connect any accounts or share marketplace passwords.
           </p>
 
           <div className="flex flex-col md:flex-row items-center md:items-start gap-10 md:gap-0 mt-16 relative">
@@ -848,18 +685,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             {[
               {
                 num: '1',
-                title: 'Connect Platforms',
-                desc: 'Link your Amazon Seller, Flipkart, Meesho, and ONDC accounts with one-click OAuth. Takes under 2 minutes.',
+                title: 'Add your product',
+                desc: 'Type in the details and upload your photos once.',
               },
               {
                 num: '2',
-                title: 'Upload Products',
-                desc: 'Add your products once. The AI Mapping Agent formats and pushes listings to all connected platforms automatically.',
+                title: 'Upload the files',
+                desc: 'AI writes the listings. Check them, download a file for each marketplace, and upload it in your seller account.',
               },
               {
                 num: '3',
-                title: 'Let AI Work',
-                desc: "UNISELL's 5 AI agents manage inventory, ads, customer service, and analytics — while you focus on growing your business.",
+                title: 'Bring in your orders',
+                desc: 'Upload your order reports, and your stock, sales and profit update together.',
               },
             ].map((st) => (
               <div key={st.num} className="step-card-item flex-1 text-center px-6 relative z-10 max-w-sm">
@@ -880,7 +717,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-[1fr_1.4fr] gap-12 lg:gap-16 items-center">
           <div>
             <div className="font-mono-code text-xs text-[#c9a84c] tracking-[0.18em] uppercase mb-3">
-              03. Command Center
+              Dashboard
             </div>
             <h2 className="font-serif-display text-[clamp(2rem,4vw,3.2rem)] font-bold leading-[1.15]">
               Your entire business,
@@ -888,15 +725,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
               <span className="italic font-normal">one screen</span>
             </h2>
             <p className="text-[#8a8c96] mt-3 max-w-[520px] leading-[1.7]">
-              Real-time insights across Amazon, Flipkart, Meesho and ONDC — unified in a single, intelligent dashboard built for Indian sellers.
+              Stop switching between seller panels to work out how the month is going.
             </p>
 
             <ul className="mt-6 space-y-2.5 text-[#8a8c96] text-sm list-none">
-              <li>✦ &nbsp;Unified order management</li>
-              <li>✦ &nbsp;Cross-platform inventory sync</li>
-              <li>✦ &nbsp;AI-generated sales forecasts</li>
-              <li>✦ &nbsp;One-click bulk listing updates</li>
-              <li>✦ &nbsp;Real-time profit &amp; loss view</li>
+              <li>✦ &nbsp;Orders from every marketplace in one list</li>
+              <li>✦ &nbsp;Stock and low stock warnings</li>
+              <li>✦ &nbsp;Sales by marketplace, category and product</li>
+              <li>✦ &nbsp;Profit after fees and returns</li>
             </ul>
 
             <button
@@ -904,7 +740,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
               onClick={() => onNavigate('dashboard', { screen: 'overview' })}
               className="mt-8 bg-[#c9a84c]/15 hover:bg-[#c9a84c] text-[#c9a84c] hover:text-[#0b0f1a] border border-[#c9a84c]/40 px-6 py-3 rounded font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
             >
-              Launch Interactive Command Center →
+              Try the demo →
             </button>
           </div>
 
@@ -918,10 +754,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
               <span className="w-2.5 h-2.5 rounded-full bg-[#febc2e]" />
               <span className="w-2.5 h-2.5 rounded-full bg-[#28c840]" />
               <span className="ml-2 text-xs text-[#8a8c96] font-mono-code">
-                unisell.app — Command Center
+                Sample data
               </span>
               <span className="ml-auto text-[11px] text-[#c9a84c] font-mono-code">
-                Click to interact ↗
+                Open the demo ↗
               </span>
             </div>
 
@@ -998,257 +834,81 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* INTERACTIVE 4-TIER PRICING SECTION WITH MONTHLY / ANNUAL TOGGLE (from startup-template-sage.vercel.app Module 1638) */}
+      {/* PRICING */}
       <section id="pricing" className="py-24 px-[5%] bg-[#0b0f1a] relative z-10">
-        <div className="mx-auto flex max-w-screen-xl flex-col gap-8 px-2 md:px-4">
-          <div className="mx-auto max-w-4xl text-center">
-            <div className="font-mono-code text-xs text-[#c9a84c] tracking-[0.18em] uppercase mb-3">
-              04. Pricing
-            </div>
-            <h2 className="font-serif-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-[#e8e6e0]">
-              Simple, <span className="italic font-normal text-[#c9a84c]">transparent</span> pricing for everyone.
-            </h2>
-            <p className="mt-5 text-base sm:text-lg leading-8 text-[#8a8c96]">
-              Choose an <strong className="text-[#e8e6e0] font-semibold">affordable plan</strong> that&apos;s packed with autonomous AI agents for multi-channel listing, inventory forecasting, and driving profitable GMV.
-            </p>
-          </div>
+        <div className="mx-auto max-w-3xl">
+          <h2 className="font-serif-display text-4xl sm:text-5xl font-bold text-[#e8e6e0] text-center">
+            Free during early access
+          </h2>
+          <p className="mt-4 text-base text-[#a8aab8] text-center">
+            We&apos;re still building, so there&apos;s nothing to pay and no card to add.
+          </p>
 
-          {/* Monthly / Annual Switch Toggle with "2 MONTHS FREE ✨" */}
-          <div className="flex w-full items-center justify-center gap-3 mt-2">
-            <span
-              className={`text-sm font-medium ${
-                billingInterval === 'month' ? 'text-[#e8e6e0]' : 'text-[#8a8c96]'
-              }`}
-            >
-              Monthly
-            </span>
+          <div className="mt-10 rounded-2xl border-2 border-[#c9a84c] bg-[#111827] p-7 sm:p-9">
+            <div className="text-4xl font-bold text-[#c9a84c] font-mono-code">₹0</div>
+            <ul className="mt-6 grid sm:grid-cols-2 gap-3 list-none p-0 m-0">
+              {FREE_NOW.map((item) => (
+                <li key={item} className="flex items-start gap-3 text-sm text-[#e8e6e0]">
+                  <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#3ecf8e]" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
             <button
-              id="interval"
               type="button"
-              role="switch"
-              aria-checked={billingInterval === 'year'}
-              aria-label="Toggle annual billing"
-              onClick={() =>
-                setBillingInterval((prev) => (prev === 'month' ? 'year' : 'month'))
-              }
-              className={`peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none ${
-                billingInterval === 'year' ? 'bg-[#c9a84c]' : 'bg-[#1a2236] border-[#c9a84c]/30'
-              }`}
+              onClick={() => onNavigate('login', { tab: 'reg' })}
+              className="mt-8 w-full sm:w-auto bg-[#c9a84c] hover:bg-[#e8c97a] text-[#0b0f1a] px-8 py-3 rounded-lg font-bold text-sm cursor-pointer border-none"
             >
-              <span
-                className={`pointer-events-none block h-4 w-4 rounded-full bg-[#0b0f1a] shadow-lg transition-transform ${
-                  billingInterval === 'year'
-                    ? 'translate-x-5 bg-[#0b0f1a]'
-                    : 'translate-x-0.5 bg-[#e8e6e0]'
-                }`}
-              />
+              Start free
             </button>
-            <span
-              className={`text-sm font-medium ${
-                billingInterval === 'year' ? 'text-[#e8e6e0]' : 'text-[#8a8c96]'
-              }`}
-            >
-              Annual
-            </span>
-            <span className="inline-block whitespace-nowrap rounded-full bg-[#c9a84c] px-2.5 py-1 text-[11px] font-bold uppercase leading-4 tracking-wide text-[#0b0f1a]">
-              2 MONTHS FREE ✨
-            </span>
           </div>
 
-          {/* 4-Column Pricing Grid */}
-          <div className="mx-auto grid w-full justify-center grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mt-6">
-            {PRICING_PLANS.map((plan) => {
-              const displayPrice =
-                billingInterval === 'year'
-                  ? plan.yearlyPrice.toLocaleString('en-IN')
-                  : plan.monthlyPrice.toLocaleString('en-IN');
-              const isSubscribing = subscribingPlanId === plan.id;
-
-              return (
-                <div
-                  key={plan.id}
-                  className={`price-card-item relative flex flex-col gap-6 rounded-2xl p-6 text-[#e8e6e0] overflow-hidden transition-transform hover:-translate-y-1 ${
-                    plan.isMostPopular
-                      ? 'border-2 border-[#c9a84c] bg-gradient-to-b from-[#c9a84c]/12 via-[#111827] to-[#0b0f1a] shadow-[0_0_40px_rgba(201,168,76,0.16)]'
-                      : 'border border-[#c9a84c]/20 bg-[#111827]/75'
-                  }`}
-                >
-                  <div>
-                    <div className="text-[11px] font-mono-code text-[#c9a84c] tracking-wider uppercase mb-1">
-                      {plan.tierLabel}
-                    </div>
-                    <h3 className="font-serif-display text-2xl font-bold leading-7 text-[#e8e6e0]">
-                      {plan.name}
-                    </h3>
-                    <p className="mt-2 min-h-[40px] text-xs leading-5 text-[#8a8c96]">
-                      {plan.description}
-                    </p>
-                  </div>
-
-                  {/* Animated Price Display */}
-                  <div
-                    key={`${plan.id}-${billingInterval}`}
-                    className="flex items-baseline gap-1 unisell-fade-up"
-                  >
-                    <span className="font-serif-display text-4xl font-bold text-[#c9a84c] font-mono-code">
-                      ₹{displayPrice}
-                    </span>
-                    <span className="text-xs text-[#8a8c96] font-mono-code">
-                      / {billingInterval}
-                    </span>
-                  </div>
-
-                  {/* Subscribe Button with Shimmer Sweep & Spinner */}
-                  <button
-                    type="button"
-                    disabled={subscribingPlanId !== null}
-                    onClick={() => handleSubscribeClick(plan.id)}
-                    className={`group relative inline-flex h-10 w-full items-center justify-center gap-2 overflow-hidden rounded-lg text-sm font-bold tracking-wide transition-all duration-300 ease-out cursor-pointer whitespace-nowrap ${
-                      plan.isMostPopular
-                        ? 'bg-[#c9a84c] text-[#0b0f1a] hover:bg-[#e8c97a] hover:ring-2 hover:ring-[#c9a84c] hover:ring-offset-2 hover:ring-offset-[#0b0f1a]'
-                        : 'bg-[#1a2236] text-[#e8e6e0] border border-[#c9a84c]/30 hover:border-[#c9a84c] hover:text-[#c9a84c] hover:ring-2 hover:ring-[#c9a84c]/50'
-                    }`}
-                  >
-                    <span className="absolute right-0 -mt-12 h-32 w-8 translate-x-12 rotate-12 transform-gpu bg-white opacity-15 transition-all duration-1000 ease-out group-hover:-translate-x-96" />
-                    {isSubscribing ? (
-                      <>
-                        <span>Subscribing</span>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      </>
-                    ) : (
-                      <span>Subscribe</span>
-                    )}
-                  </button>
-
-                  <hr className="m-0 h-px w-full border-none bg-gradient-to-r from-transparent via-[#c9a84c]/35 to-transparent" />
-
-                  <ul className="flex flex-col gap-2.5 font-normal list-none p-0 m-0">
-                    {plan.features.map((feature, idx) => (
-                      <li
-                        key={idx}
-                        className="flex items-start gap-3 text-xs font-medium text-[#e8e6e0]/90"
-                      >
-                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#3ecf8e] p-[2px] text-[#0b0f1a]">
-                          <Check className="h-3 w-3 stroke-[3]" />
-                        </span>
-                        <span className="leading-snug">{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
+          <div className="mt-8 text-center">
+            <p className="text-sm text-[#a8aab8]">
+              Monthly plans we&apos;re considering for later. You won&apos;t be moved to a paid plan without agreeing to it.
+            </p>
+            <ul className="mt-4 flex flex-wrap justify-center gap-x-8 gap-y-3 list-none p-0 m-0">
+              {PLANNED_PLANS.map((plan) => (
+                <li key={plan.name} className="text-sm text-[#e8e6e0]">
+                  {plan.name} <span className="text-[#a8aab8] font-mono-code">{plan.price}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </section>
 
-      {/* MARKET OPPORTUNITY SECTION */}
-      <section id="market" className="py-24 px-[5%] bg-[#111827]/90 relative z-10">
-        <div className="max-w-7xl mx-auto">
-          <div className="font-mono-code text-xs text-[#c9a84c] tracking-[0.18em] uppercase mb-3">
-            05. Market Opportunity
-          </div>
+      {/* WHAT'S READY AND WHAT'S NEXT */}
+      <section id="ready" className="py-24 px-[5%] bg-[#111827]/90 relative z-10">
+        <div className="max-w-5xl mx-auto">
           <h2 className="font-serif-display text-[clamp(2rem,4vw,3.2rem)] font-bold leading-[1.15]">
-            A <span className="italic font-normal">₹28 Lakh Crore</span>
-            <br />
-            opportunity awaits
+            What&apos;s ready, and what isn&apos;t yet
           </h2>
-
-          <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-12 items-center mt-12">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-10 mt-10">
             <div>
-              <div className="market-stat-item mb-8 pb-8 border-b border-[#c9a84c]/20">
-                <div className="font-serif-display text-5xl font-bold text-[#c9a84c] font-mono-code">
-                  $150B
-                </div>
-                <div className="text-[#8a8c96] text-sm mt-1.5">
-                  Current Indian e-commerce market size (2025)
-                </div>
-              </div>
-              <div className="market-stat-item mb-8 pb-8 border-b border-[#c9a84c]/20">
-                <div className="font-serif-display text-5xl font-bold text-[#c9a84c] font-mono-code">
-                  $345B
-                </div>
-                <div className="text-[#8a8c96] text-sm mt-1.5">
-                  Projected market by 2030 — 19% CAGR growth
-                </div>
-              </div>
-              <div className="market-stat-item">
-                <div className="font-serif-display text-5xl font-bold text-[#c9a84c] font-mono-code">
-                  63M
-                </div>
-                <div className="text-[#8a8c96] text-sm mt-1.5">
-                  Indian MSMEs — our primary addressable market
-                </div>
-              </div>
+              <h3 className="text-base font-semibold text-[#3ecf8e] mb-4">Works today</h3>
+              <ul className="space-y-3 list-none p-0 m-0">
+                {FREE_NOW.map((item) => (
+                  <li key={item} className="flex items-start gap-3 text-sm text-[#e8e6e0]">
+                    <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#3ecf8e]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-
-            <div className="flex items-center justify-center">
-              <svg width="260" height="260" viewBox="0 0 260 260">
-                <circle
-                  cx="130"
-                  cy="130"
-                  r="100"
-                  fill="none"
-                  stroke="rgba(201,168,76,0.08)"
-                  strokeWidth="36"
-                />
-                <circle
-                  cx="130"
-                  cy="130"
-                  r="100"
-                  fill="none"
-                  stroke="#c9a84c"
-                  strokeWidth="36"
-                  strokeDasharray="628"
-                  strokeDashoffset="157"
-                  strokeLinecap="round"
-                  transform="rotate(-90 130 130)"
-                />
-                <circle
-                  cx="130"
-                  cy="130"
-                  r="100"
-                  fill="none"
-                  stroke="rgba(79,142,247,0.4)"
-                  strokeWidth="36"
-                  strokeDasharray="628"
-                  strokeDashoffset="471"
-                  strokeLinecap="round"
-                  transform="rotate(-90 130 130)"
-                />
-                <circle cx="130" cy="130" r="72" fill="#111827" />
-                <text
-                  x="130"
-                  y="122"
-                  textAnchor="middle"
-                  fontFamily="Cormorant Garamond"
-                  fontSize="26"
-                  fill="#c9a84c"
-                  fontWeight="700"
-                >
-                  63M
-                </text>
-                <text
-                  x="130"
-                  y="144"
-                  textAnchor="middle"
-                  fontFamily="DM Sans"
-                  fontSize="11"
-                  fill="#8a8c96"
-                >
-                  Indian SMEs
-                </text>
-                <text
-                  x="130"
-                  y="160"
-                  textAnchor="middle"
-                  fontFamily="DM Sans"
-                  fontSize="10"
-                  fill="#8a8c96"
-                >
-                  Untapped
-                </text>
-              </svg>
+            <div>
+              <h3 className="text-base font-semibold text-[#c9a84c] mb-4">Planned</h3>
+              <ul className="space-y-3 list-none p-0 m-0">
+                {COMING_NEXT.map((item) => (
+                  <li key={item} className="flex items-start gap-3 text-sm text-[#a8aab8]">
+                    <span aria-hidden="true" className="mt-1.5 w-2 h-2 rounded-full border border-[#c9a84c] shrink-0" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-5 text-xs text-[#a8aab8]">
+                Some of these need approval from the marketplaces, so we can&apos;t promise dates.
+              </p>
             </div>
           </div>
         </div>
@@ -1276,12 +936,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 UNI<span className="text-[#e8e6e0]">SELL</span>
               </a>
               <p className="text-sm text-[#8a8c96] leading-relaxed">
-                AI-Powered Multi-Channel E-Commerce Command Center for 63M Indian MSMEs. List Once, Sell Everywhere.
+                Listings, orders, stock and profit in one place, for Indian online sellers.
               </p>
               <div className="text-xs text-[#c9a84c] font-mono-code">✦ UNISELL · Built by Hanish</div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-8 sm:gap-12">
+            <div className="grid grid-cols-2 gap-8 sm:gap-16">
               <div>
                 <h2 className="mb-4 text-xs font-mono-code tracking-wider font-semibold text-[#e8e6e0] uppercase">
                   Product
@@ -1293,7 +953,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                       onClick={() => scrollToSection('features')}
                       className="cursor-pointer text-[#8a8c96] hover:text-[#c9a84c] duration-200 text-sm bg-transparent border-none p-0"
                     >
-                      AI Mapping Agent
+                      Features
                     </button>
                   </li>
                   <li>
@@ -1302,7 +962,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                       onClick={() => scrollToSection('pricing')}
                       className="cursor-pointer text-[#8a8c96] hover:text-[#c9a84c] duration-200 text-sm bg-transparent border-none p-0"
                     >
-                      Pricing Plans
+                      Pricing
                     </button>
                   </li>
                   <li>
@@ -1311,7 +971,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                       onClick={() => onNavigate('dashboard', { screen: 'overview' })}
                       className="cursor-pointer text-[#8a8c96] hover:text-[#c9a84c] duration-200 text-sm bg-transparent border-none p-0"
                     >
-                      Command Center
+                      Demo
                     </button>
                   </li>
                   <li>
@@ -1321,41 +981,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                       className="cursor-pointer text-[#8a8c96] hover:text-[#c9a84c] duration-200 text-sm bg-transparent border-none p-0"
                     >
                       FAQ
-                    </button>
-                  </li>
-                </ul>
-              </div>
-
-              <div>
-                <h2 className="mb-4 text-xs font-mono-code tracking-wider font-semibold text-[#e8e6e0] uppercase">
-                  Community
-                </h2>
-                <ul className="gap-2.5 grid list-none p-0 m-0">
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => setInfoModal('contact')}
-                      className="cursor-pointer text-[#8a8c96] hover:text-[#c9a84c] duration-200 text-sm bg-transparent border-none p-0"
-                    >
-                      Seller Discord
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => setInfoModal('contact')}
-                      className="cursor-pointer text-[#8a8c96] hover:text-[#c9a84c] duration-200 text-sm bg-transparent border-none p-0"
-                    >
-                      Twitter / X
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => setInfoModal('contact')}
-                      className="cursor-pointer text-[#8a8c96] hover:text-[#c9a84c] duration-200 text-sm bg-transparent border-none p-0"
-                    >
-                      Enterprise Sales
                     </button>
                   </li>
                 </ul>
@@ -1393,13 +1018,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             <span className="text-xs text-[#8a8c96]">
               Copyright © {new Date().getFullYear()} UNISELL. All Rights Reserved.
             </span>
-            <div className="flex items-center gap-6 text-xs text-[#8a8c96]">
-              <span>Amazon SP-API Ready</span>
-              <span>·</span>
-              <span>ONDC Protocol v1.2</span>
-              <span>·</span>
-              <span>ISO 27001 Encrypted</span>
-            </div>
           </div>
         </div>
       </footer>
@@ -1412,7 +1030,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#111827] border border-[#c9a84c]/30 rounded-2xl p-8 max-w-md w-full relative shadow-2xl"
+            className="bg-[#111827] border border-[#c9a84c]/30 rounded-2xl p-8 max-w-md w-full max-h-[85vh] overflow-y-auto relative shadow-2xl"
           >
             <button
               type="button"
@@ -1428,9 +1046,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 <h3 className="font-serif-display text-2xl font-bold text-[#c9a84c] mb-3">
                   Privacy Policy
                 </h3>
-                <p className="text-sm text-[#8a8c96] leading-relaxed">
-                  UNISELL encrypts all seller credentials, marketplace OAuth tokens, and order records using AES-256 encryption. Your catalog and sales metrics are never shared with third-party sellers or external ad networks.
-                </p>
+                <div className="text-sm text-[#a8aab8] leading-relaxed space-y-3">
+                  <p>
+                    <strong className="text-[#e8e6e0]">What we keep:</strong> your name, email and store details, plus the
+                    products, orders, costs and photos you add. Your account and store are kept with Google Firebase, and
+                    your photos with Cloudinary. Anyone who has a photo&apos;s link can open it.
+                  </p>
+                  <p>
+                    <strong className="text-[#e8e6e0]">AI:</strong> when you use the AI, your message or product details and
+                    a short summary of your store are sent to our AI provider, Groq, to write the answer.
+                  </p>
+                  <p>
+                    <strong className="text-[#e8e6e0]">Your customers:</strong> order reports are read in your browser. We
+                    don&apos;t save customer names, phone numbers or addresses from them.
+                  </p>
+                  <p>We don&apos;t show ads or sell your data, and we never ask for your marketplace password.</p>
+                </div>
               </div>
             )}
 
@@ -1439,9 +1070,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 <h3 className="font-serif-display text-2xl font-bold text-[#c9a84c] mb-3">
                   Terms of Service
                 </h3>
-                <p className="text-sm text-[#8a8c96] leading-relaxed">
-                  All UNISELL subscriptions include a 14-day free trial with zero platform lock-in. Sellers retain 100% ownership of product listings, brand assets, and marketplace accounts across Amazon India, Flipkart, Meesho, and ONDC.
-                </p>
+                <div className="text-sm text-[#a8aab8] leading-relaxed space-y-3">
+                  <p>
+                    UNISELL is in early access and free to use. Things may change or stop working at times, so keep your own
+                    copy of anything important.
+                  </p>
+                  <p>Your products, photos and listings stay yours.</p>
+                  <p>
+                    Check what the AI writes before you upload it, especially HSN codes. Profit figures are estimates from the
+                    numbers you enter, not tax or accounting advice.
+                  </p>
+                </div>
               </div>
             )}
 
@@ -1450,70 +1089,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
                 <h3 className="font-serif-display text-2xl font-bold text-[#c9a84c]">
                   Frequently Asked Questions
                 </h3>
-                <div>
-                  <div className="text-sm font-semibold text-[#e8e6e0]">
-                    How fast is marketplace onboarding?
+                {[
+                  {
+                    q: 'Does UNISELL put my products on Amazon for me?',
+                    a: 'Not yet. AI writes the listing and gives you a file, and you upload it in your seller account.',
+                  },
+                  {
+                    q: 'Do my orders come in automatically?',
+                    a: 'Not yet. Upload the order report from your seller account, or add orders by hand.',
+                  },
+                  { q: 'Do I need to share my seller password?', a: 'No. Never share it with us or anyone else.' },
+                  { q: 'How much does it cost?', a: 'Nothing during early access, and you do not need to add a card.' },
+                ].map((item) => (
+                  <div key={item.q}>
+                    <div className="text-sm font-semibold text-[#e8e6e0]">{item.q}</div>
+                    <p className="text-sm text-[#a8aab8] mt-1">{item.a}</p>
                   </div>
-                  <p className="text-xs text-[#8a8c96] mt-1">
-                    Connecting Amazon India, Flipkart, Meesho, and ONDC takes under 2 minutes via 1-click OAuth.
-                  </p>
-                </div>
-                <div>
-                  <div className="text-sm font-semibold text-[#e8e6e0]">
-                    Can I switch between Monthly and Annual plans?
-                  </div>
-                  <p className="text-xs text-[#8a8c96] mt-1">
-                    Yes — switching to Annual billing gives you 2 months free automatically across Uday, Pragati, Udyog, and Samrat plans.
-                  </p>
-                </div>
+                ))}
               </div>
             )}
 
-            {infoModal === 'contact' && (
-              <div>
-                <h3 className="font-serif-display text-2xl font-bold text-[#c9a84c] mb-1">
-                  Contact UNISELL Enterprise
-                </h3>
-                <p className="text-xs text-[#8a8c96] mb-5">
-                  Get a custom Udyog/Samrat deployment or schedule a 1-on-1 onboarding call.
-                </p>
-                {contactSent ? (
-                  <div className="p-4 rounded-lg bg-[#3ecf8e]/15 border border-[#3ecf8e]/30 text-[#3ecf8e] text-sm text-center">
-                    ✓ Request received! Our enterprise team will reach out within 4 hours.
-                  </div>
-                ) : (
-                  <form onSubmit={handleContactSubmit} className="space-y-4">
-                    <div>
-                      <label className="block text-xs text-[#8a8c96] mb-1">Business Email</label>
-                      <input
-                        type="email"
-                        required
-                        value={contactEmail}
-                        onChange={(e) => setContactEmail(e.target.value)}
-                        placeholder="founder@brand.in"
-                        className="w-full bg-[#1a2236] border border-white/10 rounded-lg px-3.5 py-2.5 text-sm text-[#e8e6e0] outline-none focus:border-[#c9a84c]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs text-[#8a8c96] mb-1">Store / Brand Name</label>
-                      <input
-                        type="text"
-                        value={contactCompany}
-                        onChange={(e) => setContactCompany(e.target.value)}
-                        placeholder="Mehta Ethnic House"
-                        className="w-full bg-[#1a2236] border border-white/10 rounded-lg px-3.5 py-2.5 text-sm text-[#e8e6e0] outline-none focus:border-[#c9a84c]"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      className="w-full bg-[#c9a84c] hover:bg-[#e8c97a] text-[#0b0f1a] font-bold py-3 rounded-lg text-sm cursor-pointer border-none"
-                    >
-                      Request Enterprise Callback →
-                    </button>
-                  </form>
-                )}
-              </div>
-            )}
           </div>
         </div>
       )}

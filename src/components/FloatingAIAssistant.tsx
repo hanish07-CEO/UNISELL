@@ -38,7 +38,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
     {
       id: 'welcome-landing',
       role: 'ai',
-      text: "Namaste! 🙏 I'm **UNISELL AI**. Ask me how our 5 AI Agents automate Amazon, Flipkart, Meesho & ONDC, or test a live store query!",
+      text: "Namaste! 🙏 I'm **UNISELL AI**. Ask me what UNISELL can do for your online store, or how to get started.",
       time: 'Just now',
     },
   ]);
@@ -93,7 +93,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
       const res = await apiFetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, history: historyPayload }),
+        body: JSON.stringify({ message: text, history: historyPayload, page: 'home' }),
         signal: controller.signal,
       });
 
@@ -101,7 +101,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
       const reply =
         data.error ||
         data.reply ||
-        'I have analyzed your multi-channel store metrics across Amazon, Flipkart, Meesho & ONDC.';
+        'Sorry, I could not answer that. Please try again.';
 
       setMessages((prev) => [
         ...prev,
@@ -151,7 +151,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
               <div className="text-sm font-semibold text-[#c9a84c]">UNISELL AI Assistant</div>
               <div className="text-[0.68rem] text-[#3ecf8e] flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#3ecf8e]" />
-                <span>Gemini AI · Live Store Advisor</span>
+                <span>Answers questions about UNISELL</span>
               </div>
             </div>
             {onOpenCommandCenter && (
@@ -160,7 +160,7 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
                 onClick={onOpenCommandCenter}
                 className="text-[11px] font-mono-code text-[#c9a84c] hover:underline bg-transparent border-none cursor-pointer"
               >
-                Dashboard ↗
+                Demo ↗
               </button>
             )}
             <button
@@ -229,20 +229,20 @@ export const FloatingAIAssistant: React.FC<FloatingAIAssistantProps> = ({
           <div className="px-4 pb-2.5 flex flex-wrap gap-1.5">
             {[
               {
-                label: '📊 Best platform?',
-                prompt: 'What is my best performing platform this month?',
+                label: 'What can it do?',
+                prompt: 'What can UNISELL do for me today?',
               },
               {
-                label: '📦 Restock alerts',
-                prompt: 'Which products should I restock urgently?',
+                label: 'Is it automatic?',
+                prompt: 'Does UNISELL connect to my Amazon account and list products automatically?',
               },
               {
-                label: '⚡ List a kurti',
-                prompt: 'Help me list a Rajasthani mirror work kurti priced at ₹1,599 across all platforms',
+                label: 'How do I start?',
+                prompt: 'How do I get started with my first product?',
               },
               {
-                label: '📈 Boost Meesho',
-                prompt: 'How can I improve my Meesho sales this month?',
+                label: 'What does it cost?',
+                prompt: 'How much does UNISELL cost?',
               },
             ].map((qb) => (
               <button
