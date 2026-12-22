@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type {
   ProductItem,
   ProductDetails,
@@ -6,6 +6,9 @@ import type {
   MarketplaceListings,
 } from '../types';
 import { apiFetch } from '../lib/firebase';
+import { isPhotoUploadConfigured, MAX_PHOTOS, parsePhotoLinks } from '../lib/photos';
+import { PhotoUploader } from './PhotoUploader';
+import { isVagueMaterial } from '../lib/material';
 
 type Market = 'amazon' | 'flipkart' | 'meesho';
 
@@ -18,7 +21,7 @@ const MARKETS: { id: Market; label: string; color: string }[] = [
 interface Props {
   product: ProductItem;
   onClose: () => void;
-  onSave: (updated: ProductItem) => void;
+  onSave: (updated: ProductItem, message?: string) => void;
 }
 
 const inputCls =
@@ -58,7 +61,7 @@ function exportMarket(market: Market, p: ProductItem, d: ProductDetails, l: Mark
   const extra = p.stock % sizes.length;
   const qtyFor = (i: number) => base + (i < extra ? 1 : 0);
   const color = titleCase(d.color);
-  const material = titleCase(d.material);
+  const material = isVagueMaterial(d.material) ? '' : titleCase(d.material);
   const gender = d.gender || '';
   const imgs = d.imageUrls;
   const slug = p.sku.toLowerCase();
@@ -164,12 +167,22 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 12),
-    imageUrls: imagesText
-      .split(/\s+/)
-      .map((s) => s.trim())
-      .filter((s) => /^https?:\/\//i.test(s))
-      .slice(0, 8),
+    imageUrls: parsePhotoLinks(imagesText),
   });
+
+  // Save photos as soon as they change, so closing the window doesn't lose an upload.
+  const [photoSaves, setPhotoSaves] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const setPhotos = (update: (current: string[]) => string[]) => {
+    setImagesText((text) => update(parsePhotoLinks(text)).join('\n'));
+    setPhotoSaves((n) => n + 1);
+  };
+  useEffect(() => {
+    if (!photoSaves) return;
+    onSave({ ...product, details: parsedDetails() }, '✓ Photos updated.');
+    // Runs only when photos change; reads the latest form values from this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photoSaves]);
 
   const generate = async () => {
     setError('');
@@ -317,6 +330,12 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
                     onChange={(e) => setDetails({ ...details, material: e.target.value })}
                     placeholder="e.g. Pure cotton"
                   />
+                  {isVagueMaterial(details.material) && (
+                    <div className="text-[0.65rem] text-[#f6a623] mt-1 leading-snug">
+                      Put the real fabric here, like Rayon or Cotton Blend. "{details.material.trim()}" is too vague, so
+                      the AI will leave it out.
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className={labelCls}>Sizes (comma separated)</label>
@@ -402,7 +421,16 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
                 />
               </div>
               <div>
-                <label className={labelCls}>Image links (one per line, optional)</label>
+                <label className={labelCls}>Photos</label>
+                <PhotoUploader
+                  photos={parsePhotoLinks(imagesText)}
+                  onAdd={(urls) => setPhotos((cur) => [...cur, ...urls])}
+                  onReplace={(urls) => setPhotos(() => urls)}
+                  onBusyChange={setUploading}
+                />
+                <label className={`${labelCls} mt-2`}>
+                  {isPhotoUploadConfigured ? 'Or paste image links' : 'Image links'} (one per line, up to {MAX_PHOTOS})
+                </label>
                 <textarea
                   rows={2}
                   className={`${inputCls} resize-y font-mono-code`}
@@ -411,7 +439,8 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
                   placeholder="https://…/front.jpg"
                 />
                 <div className="text-[0.65rem] text-[#7a7d8a] mt-1">
-                  Marketplaces need public image links in bulk files, not attachments.
+                  These links go into every file you download. The first photo is the main one, so use a clear
+                  shot on a plain white background.
                 </div>
               </div>
 
@@ -429,7 +458,7 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
                 )}
                 <button
                   type="button"
-                  disabled={loading}
+                  disabled={loading || uploading}
                   onClick={generate}
                   className="px-5 py-2 rounded-lg text-xs font-bold text-[#090d18] bg-[#c9a84c] hover:bg-[#e8c97a] disabled:opacity-60 border-none cursor-pointer"
                 >
@@ -525,6 +554,12 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
                   Please confirm the HSN code and GST rate with your CA or the GST portal before listing.
                 </div>
               </div>
+
+              {parsePhotoLinks(imagesText).length === 0 && (
+                <div className="text-xs text-[#f6a623]">
+                  No photos yet. Marketplaces won't accept the listing without them. Go to Edit details to add some.
+                </div>
+              )}
 
               <div className="text-[0.65rem] text-[#7a7d8a] leading-relaxed">
                 The download has one row per size, with each marketplace's common listing fields. Copy the rows

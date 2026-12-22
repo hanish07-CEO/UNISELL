@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { isVagueMaterial } from './src/lib/material';
 import type { Request, Response, NextFunction } from 'express';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -396,17 +397,30 @@ async function startServer() {
 Rules:
 - Use only facts the seller gave. Never invent certifications, awards, fabric blends, durability, dimensions or other claims not provided.
 - NEVER mention price, MRP, discount, offers, deals, "value", "affordable" or "budget" anywhere: marketplaces show price separately and reject listings that include it.
+- If a detail is missing or empty, leave it out completely. Never write filler such as "made from fabric as specified".
+- Name the product the way a shopper would, in the singular ("Mirror Work Kurta"), not by its category name ("Kurtas").
 - Do not list the available sizes in the text; sizes are separate fields.
 - Plain ASCII punctuation only: normal hyphen "-", straight quotes, no emojis, no symbols like ™ ® ★. No ALL CAPS words. Title Case for titles.
 - No promotional phrases ("best", "No.1", "guaranteed", "authentic", "premium quality").
-- Amazon: title max 180 characters, format Brand + Product type + Key feature + Material + Colour; exactly 5 bullets, each max 220 characters, starting with a short capitalised feature phrase and a colon; description 400-800 characters; 8-15 search keywords, lowercase, WITHOUT any brand names (not even the seller's own brand).
-- Flipkart: title max 120 characters; 4-6 key features (max 100 characters each); description 300-600 characters; 6-12 keywords without brand names.
+- Amazon: title max 180 characters, format Brand + Product type + Key feature + Material + Colour; 3 to 5 bullets (only as many as the facts support), each max 220 characters, starting with a short capitalised feature phrase and a colon; description 400-800 characters; 8-15 search keywords, lowercase, WITHOUT any brand names (not even the seller's own brand).
+- Flipkart: title max 120 characters; 3-6 key features (max 100 characters each); description 300-600 characters; 6-12 keywords without brand names.
 - Meesho: simple, clear title max 100 characters; 3-5 short highlights in "bullets"; description 200-400 characters in simple English; 5-10 keywords without brand names.
 - hsn: the most likely Indian HSN code. Apparel rules: chapter 61 = knitted or crocheted, chapter 62 = woven (not knitted); headings differ for women/girls vs men/boys (e.g. men's and women's garments use different headings). Use the seller's fabric construction and target gender. Give 4 digits unless confident of 8. hsnReason: one line naming the chapter/heading logic. hsnConfidence: "high", "medium" or "low". Do not state a GST rate.
 Return ONLY JSON with exactly this shape (use the key "bullets" for every platform):
 {"amazon":{"title":"","bullets":[],"description":"","keywords":[]},"flipkart":{"title":"","bullets":[],"description":"","keywords":[]},"meesho":{"title":"","bullets":[],"description":"","keywords":[]},"hsn":"","hsnReason":"","hsnConfidence":""}`;
 
-    const userMsg = `Product details:\n${JSON.stringify(product, null, 2)}\nPlatforms needed: ${platforms.join(', ')}`;
+    // Leave out empty or vague details so the AI can't pad the listing with them.
+    const facts = Object.fromEntries(
+      Object.entries({
+        ...product,
+        material: isVagueMaterial(product.material) ? '' : product.material,
+        brand: /^(generic|unbranded|no brand|none|na|n\/a)$/i.test(product.brand) ? '' : product.brand,
+        // Price is never allowed in the text, so the AI doesn't need to see it.
+        price: undefined,
+        mrp: undefined,
+      }).filter(([, v]) => (Array.isArray(v) ? v.length > 0 : Boolean(v)))
+    );
+    const userMsg = `Product details:\n${JSON.stringify(facts, null, 2)}\nPlatforms needed: ${platforms.join(', ')}`;
 
     const models = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'].filter(
       (m, i, all): m is string => !!m && all.indexOf(m) === i

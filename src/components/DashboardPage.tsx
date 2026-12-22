@@ -1271,7 +1271,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     className="bg-[#0f1420] border border-white/6 hover:border-[#c9a84c]/35 rounded-xl overflow-hidden transition-all hover:-translate-y-1 cursor-pointer shadow-lg"
                   >
                     <div className="h-[130px] bg-[#161d2e] flex items-center justify-center text-4xl border-b border-white/6 relative">
-                      <span>{prod.emoji}</span>
+                      {prod.details?.imageUrls?.[0] ? (
+                        <img
+                          src={prod.details.imageUrls[0]}
+                          alt={prod.name}
+                          loading="lazy"
+                          className="w-full h-full object-contain bg-white"
+                        />
+                      ) : (
+                        <span>{prod.emoji}</span>
+                      )}
                       <div className="absolute bottom-2 right-2 flex gap-1">
                         {prod.platforms.map((code) => (
                           <span
@@ -2501,9 +2510,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               key={target.id}
               product={target}
               onClose={() => setMappingProductId(null)}
-              onSave={(updated) => {
+              onSave={(updated, message) => {
                 setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-                showToast('✓ Listings saved to the product.');
+                showToast(message || '✓ Listings saved to the product.');
               }}
             />
           );
