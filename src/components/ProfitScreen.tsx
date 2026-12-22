@@ -7,6 +7,7 @@ interface Props {
   orders: OrderItem[];
   products: ProductItem[];
   fees: StoreFees;
+  adSpend: number;
   readOnly: boolean;
   onSaveFees: (fees: StoreFees) => void;
   onSaveCosts: (costs: Record<string, ProductCosts>) => void;
@@ -176,6 +177,7 @@ export const ProfitScreen: React.FC<Props> = ({
   orders,
   products,
   fees,
+  adSpend,
   readOnly,
   onSaveFees,
   onSaveCosts,
@@ -197,15 +199,15 @@ export const ProfitScreen: React.FC<Props> = ({
     );
   }
 
-  const s = profitSummary(orders, products, fees);
+  const s = profitSummary(orders, products, fees, adSpend);
   const priced = products.filter((p) => p.costPrice !== undefined);
   const activeFees = ORDER_PLATFORMS.filter((p) => fees[p.name]);
   const ready = priced.length > 0 && activeFees.length > 0;
   const kpis = [
-    { label: 'Profit', value: s.counted ? signedRupees(s.profit) : '—', cls: s.counted ? tone(s.profit) : 'text-[#c9a84c]' },
+    { label: adSpend > 0 ? 'Profit after ads' : 'Profit', value: s.counted ? signedRupees(s.profit) : '—', cls: s.counted ? tone(s.profit) : 'text-[#c9a84c]' },
     { label: 'Profit margin', value: s.margin === null ? '—' : `${s.margin}%`, cls: s.margin === null ? 'text-[#c9a84c]' : tone(s.margin) },
     { label: 'Lost on returns', value: s.counted ? signedRupees(s.returnLoss) : '—', cls: s.returnLoss > 0 ? 'text-[#f56565]' : 'text-[#c9a84c]' },
-    { label: 'Orders counted', value: `${s.counted} of ${s.counted + s.missing}`, cls: 'text-[#c9a84c]' },
+    { label: 'Spent on ads', value: signedRupees(adSpend), cls: 'text-[#c9a84c]' },
   ];
 
   return (
@@ -282,8 +284,8 @@ export const ProfitScreen: React.FC<Props> = ({
       <FeesForm fees={fees} onSave={onSaveFees} />
       <CostsForm products={products} onSave={onSaveCosts} />
       <p className="text-xs text-[#a8aab8] m-0">
-        A return counts packing, shipping and return shipping as a loss, and assumes the item comes back fit to sell. Ads,
-        rent and income tax aren't included, so treat this as an estimate and not your final accounts.
+        A return counts packing, shipping and return shipping as a loss, and assumes the item comes back fit to sell. Ad
+        spend comes from the Ads page. Rent and income tax aren't included, so treat this as an estimate and not your final accounts.
       </p>
     </div>
   );

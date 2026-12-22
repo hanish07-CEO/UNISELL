@@ -58,7 +58,8 @@ export interface ProductProfit {
   profit: number;
 }
 
-export function profitSummary(orders: OrderItem[], products: ProductItem[], fees: StoreFees) {
+/** `adSpend` comes off the total only, since ad sales are already in the orders. */
+export function profitSummary(orders: OrderItem[], products: ProductItem[], fees: StoreFees, adSpend = 0) {
   const byId = new Map(products.map((p) => [p.id, p]));
   const rows = new Map<string, ProductProfit>();
   let sales = 0;
@@ -86,9 +87,11 @@ export function profitSummary(orders: OrderItem[], products: ProductItem[], fees
     row.profit += result.profit;
     rows.set(product.id, row);
   }
+  if (counted) profit -= adSpend;
   return {
     sales,
     profit,
+    adSpend,
     returnLoss,
     counted,
     missing,

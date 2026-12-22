@@ -262,14 +262,14 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Mapping Agent"
+        aria-label="Write listings"
         onClick={(e) => e.stopPropagation()}
         className="bg-[#0f1420] border border-[#c9a84c]/35 rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto relative shadow-2xl"
       >
         <div className="sticky top-0 bg-[#0f1420] border-b border-white/6 px-5 sm:px-7 py-4 flex items-start justify-between gap-3 z-10">
           <div className="min-w-0">
             <div className="font-mono-code text-[0.62rem] text-[#c9a84c] uppercase tracking-widest">
-              🗺 Mapping Agent · {step === 'details' ? 'Step 1 of 2 — Product details' : 'Step 2 of 2 — Review & export'}
+              Listings · {step === 'details' ? 'Step 1 of 2 — Product details' : 'Step 2 of 2 — Review & export'}
             </div>
             <div className="font-serif-display text-xl font-bold truncate">
               {product.emoji} {product.name}
@@ -280,7 +280,7 @@ export const MappingAgentModal: React.FC<Props> = ({ product, onClose, onSave })
           </div>
           <button
             type="button"
-            aria-label="Close Mapping Agent"
+            aria-label="Close listings"
             onClick={onClose}
             className="w-8 h-8 shrink-0 rounded-full bg-[#161d2e] border border-white/8 text-[#7a7d8a] hover:text-[#c9a84c] flex items-center justify-center cursor-pointer"
           >

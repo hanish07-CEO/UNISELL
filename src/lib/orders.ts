@@ -190,3 +190,26 @@ export function stockAlerts(products: ProductItem[]): AlertItem[] {
       borderColor: p.stock === 0 ? '#f56565' : '#f6a623',
     }));
 }
+
+export interface StockCover {
+  /** Days the stock should last at the recent pace. Null when there's nothing to go on. */
+  days: number | null;
+  sold: number;
+  text: string;
+}
+
+/** Works out how long stock should last from the last 30 days of orders. */
+export function stockCover(product: ProductItem, orders: OrderItem[], now = new Date()): StockCover {
+  if (product.stock === 0) return { days: 0, sold: 0, text: 'Out of stock' };
+  const from = dayKey(daysBefore(now, 29));
+  const recent = orders.filter((o) => o.productId === product.id && o.status !== 'Cancelled' && o.date >= from);
+  const sold = recent.reduce((n, o) => n + (o.quantity || 0), 0);
+  if (!sold) return { days: null, sold: 0, text: 'No recent sales' };
+  // A product that only just started selling gets judged on its own days, with a week as the least.
+  const first = recent.reduce((d, o) => (o.date < d ? o.date : d), dayKey(now));
+  let span = 7;
+  while (span < 30 && dayKey(daysBefore(now, span - 1)) > first) span++;
+  const days = Math.floor(product.stock / (sold / span));
+  const text = days < 1 ? 'Less than a day' : days > 60 ? 'Over 2 months' : `About ${days} day${days === 1 ? '' : 's'}`;
+  return { days, sold, text };
+}

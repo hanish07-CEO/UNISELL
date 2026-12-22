@@ -19,6 +19,7 @@ import {
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp, type Firestore } from 'firebase/firestore';
 import type { UserProfile, ProductItem, CampaignItem, OrderItem, OwnStore, StoreFees } from '../types';
 import { cleanFees } from './profit';
+import { cleanAds } from './ads';
 
 // Values come from Vite env vars (VITE_ prefix). The Firebase web config is
 // public by design; security comes from Firebase Auth rules + server checks.
@@ -207,11 +208,11 @@ export async function loadCloudStore(uid: string): Promise<CloudStore | null> {
   return {
     mode: data.mode === 'fresh' ? 'fresh' : 'sample',
     products: Array.isArray(data.products) ? data.products : [],
-    campaigns: Array.isArray(data.campaigns) ? data.campaigns : [],
+    campaigns: cleanAds(data.campaigns),
     orders: Array.isArray(data.orders) ? data.orders : [],
     fees: cleanFees(data.fees),
     own: data.own && Array.isArray(data.own.products)
-      ? { products: data.own.products, campaigns: data.own.campaigns ?? [], orders: data.own.orders ?? [], fees: cleanFees(data.own.fees) }
+      ? { products: data.own.products, campaigns: cleanAds(data.own.campaigns), orders: data.own.orders ?? [], fees: cleanFees(data.own.fees) }
       : null,
   };
 }

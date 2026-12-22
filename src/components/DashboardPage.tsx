@@ -2,7 +2,10 @@ import React, { useState, useRef, useEffect } from 'react';
 import { apiFetch, currentUid, loadCloudStore, saveCloudStore } from '../lib/firebase';
 import { MappingAgentModal } from './MappingAgentModal';
 import { OrdersScreen } from './OrdersScreen';
-import { formatRupees, moveStock, platformSales, revenueTrend, stockAlerts, storeStats } from '../lib/orders';
+import { AdsScreen } from './AdsScreen';
+import { ProductForm } from './ProductForm';
+import { adTotals, cleanAds } from '../lib/ads';
+import { dayKey, formatRupees, moveStock, platformSales, revenueTrend, stockAlerts, stockCover, storeStats } from '../lib/orders';
 import type { ImportPlan } from '../lib/orderImport';
 import type { OrderStatus, OwnStore, StoreFees } from '../types';
 import { ProfitScreen, type ProductCosts } from './ProfitScreen';
@@ -28,11 +31,9 @@ import {
 import {
   RevenueLineChart,
   PlatformDoughnutChart,
-  StockMovementBarChart,
   PlatformSalesBarChart,
   CategoryDoughnutChart,
   CampaignPerformanceChart,
-  RoasTrendChart,
 } from './Charts';
 import { renderFormattedAIText } from './FloatingAIAssistant';
 
@@ -104,7 +105,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     loadSaved('products', isFresh ? [] : INITIAL_PRODUCTS)
   );
   const [campaigns, setCampaigns] = useState<CampaignItem[]>(() =>
-    loadSaved('campaigns', isFresh ? [] : INITIAL_CAMPAIGNS)
+    isFresh ? cleanAds(loadSaved('campaigns', [])) : INITIAL_CAMPAIGNS
   );
   const [orders, setOrders] = useState<OrderItem[]>(() =>
     isFresh ? loadSaved('orders', []) : INITIAL_ORDERS
@@ -179,7 +180,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         if (cloud && !keepLocal) {
           setStoreMode(cloud.mode);
           setProducts(cloud.products);
-          setCampaigns(cloud.campaigns);
+          setCampaigns(cloud.mode === 'fresh' ? cloud.campaigns : INITIAL_CAMPAIGNS);
           setOrders(cloud.mode === 'fresh' ? cloud.orders : INITIAL_ORDERS);
           setFees(cloud.mode === 'fresh' ? cloud.fees : {});
           setOwnStore(cloud.own);
@@ -250,7 +251,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       fresh && ownStore?.products.length
         ? '✓ Your own store is back.'
         : fresh
-        ? '✨ Fresh store ready. Add your first product with + New Listing.'
+        ? '✨ Fresh store ready. Add your first product with + Add product.'
         : '📊 Sample store loaded. Figures are illustrative.'
     );
   };
@@ -266,33 +267,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   // Modals & Popovers
   const [showAddProductModal, setShowAddProductModal] = useState(false);
-  const [showNewCampaignModal, setShowNewCampaignModal] = useState(false);
-  const [selectedProductModal, setSelectedProductModal] = useState<ProductItem | null>(null);
+  const [editProductId, setEditProductId] = useState<string | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [selectedPlatformInfo, setSelectedPlatformInfo] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  // Add Product form state
-  const [newProdName, setNewProdName] = useState('');
-  const [newProdSku, setNewProdSku] = useState('');
-  const [newProdPrice, setNewProdPrice] = useState('1599');
-  const [newProdStock, setNewProdStock] = useState('45');
-  const [newProdCategory, setNewProdCategory] = useState('Kurtas');
-  const [newProdEmoji, setNewProdEmoji] = useState('👘');
-  const [newProdPlatforms, setNewProdPlatforms] = useState<PlatformCode[]>(['A', 'F', 'M', 'O']);
-  const [aiListingLoading, setAiListingLoading] = useState(false);
-  const [aiListingMeta, setAiListingMeta] = useState<{
-    hsnCode: string;
-    gstSlab: string;
-    meeshoPrice: number;
-    highlights: string[];
-  } | null>(null);
-
-  // New Campaign form state
-  const [newCampName, setNewCampName] = useState('');
-  const [newCampCats, setNewCampCats] = useState('Sarees · Ethnic Wear');
-  const [newCampPlatform, setNewCampPlatform] = useState<'Amazon' | 'Flipkart' | 'Meesho' | 'ONDC' | 'Meta Ads'>('Amazon');
-  const [newCampSpend, setNewCampSpend] = useState('15');
 
   // AI Chat state
   const [chatOpen, setChatOpen] = useState(false);
@@ -302,7 +280,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     {
       id: 'welcome-msg',
       role: 'ai',
-      text: "Namaste! 🙏 I'm your **UNISELL AI**. Ask me anything about inventory, campaigns, listings, or growth for your store.",
+      text: "Namaste! 🙏 I'm your **UNISELL AI**. Ask me about your stock, orders, listings, profit or ads.",
       time: 'Just now',
     },
   ]);
@@ -330,40 +308,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   const getTimeStr = () =>
     new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-
-  const handleOptimizeListingWithAI = async () => {
-    if (aiListingLoading) return;
-    setAiListingLoading(true);
-    try {
-      const res = await apiFetch('/api/ai-optimize-listing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: newProdName || 'Rajasthani Mirror Work Kurti',
-          category: newProdCategory,
-          price: newProdPrice,
-        }),
-      });
-      const data = await res.json();
-      if (data.optimizedTitle) {
-        setNewProdName(data.optimizedTitle);
-      }
-      if (data.sku) {
-        setNewProdSku(data.sku);
-      }
-      setAiListingMeta({
-        hsnCode: data.hsnCode || '6204',
-        gstSlab: data.gstSlab || '5% GST',
-        meeshoPrice: data.meeshoPrice || 1399,
-        highlights: data.highlights || [],
-      });
-      showToast('✨ AI Mapping Agent 2.0 generated SEO title, SKU & HSN!');
-    } catch {
-      showToast('✨ AI Mapping Agent applied recommended category defaults');
-    } finally {
-      setAiListingLoading(false);
-    }
-  };
 
   const sendChatMessage = async (textOverride?: string) => {
     const text = (textOverride !== undefined ? textOverride : chatInput).trim();
@@ -403,7 +347,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         products.filter((p) => p.stock > 0 && p.stock <= 10).map((p) => `${p.name} (${p.stock} left)`).join(', ') || 'None'
       }. Out of stock items: ${
         products.filter((p) => p.stock === 0).map((p) => p.name).join(', ') || 'None'
-      }. Live campaigns: ${campaigns.filter((c) => c.status === 'Live').length}.${
+      }.${
         isFresh
           ? ` Orders today: ${stats.ordersToday}. Revenue this month: Rs ${stats.monthRevenue}. Total revenue: Rs ${
               stats.revenue
@@ -411,8 +355,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               stats.topProducts.map((p) => `${p.name} (${p.units} sold)`).join(', ') || 'none yet'
             }.${
               profit.counted
-                ? ` Estimated profit: ${signedRupees(profit.profit)} from ${profit.counted} orders (margin ${profit.margin ?? 0}%).`
+                ? ` Estimated profit after ads: ${signedRupees(profit.profit)} from ${profit.counted} orders (margin ${profit.margin ?? 0}%).`
                 : ' Profit unknown: costs or fees not filled in.'
+            }${
+              campaigns.length
+                ? ` Ads the seller logged: spent Rs ${ads.spend}, sales from ads Rs ${ads.sales}.`
+                : ' No ads logged.'
             }`
           : ''
       }`;
@@ -427,7 +375,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const data = await res.json();
       const reply = data.error
         ? `Sorry, something went wrong: ${data.error}`
-        : data.reply || 'I have analyzed your store metrics and updated the recommendations.';
+        : data.reply || 'Sorry, I could not answer that. Please try again.';
 
       setMessages((prev) => [
         ...prev,
@@ -467,8 +415,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   // Filtered products
   const combinedSearch = (productSearch || globalSearch).toLowerCase().trim();
   const filteredProducts = products.filter((p) => {
-    if (productFilter === 'live' && p.status !== 'live') return false;
-    if (productFilter === 'draft' && p.status !== 'draft') return false;
+    if (productFilter === 'live' && !(isFresh ? p.listings : p.status === 'live')) return false;
+    if (productFilter === 'draft' && (isFresh ? p.listings : p.status === 'live')) return false;
     if (productFilter === 'low' && p.stock > 10) return false;
     if (combinedSearch) {
       return (
@@ -484,7 +432,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const stats = storeStats(isFresh ? orders : [], products);
   const hasSales = isFresh && stats.revenue > 0;
   const shownAlerts = isFresh ? [...lossAlerts(products, fees), ...stockAlerts(products)] : alerts;
-  const profit = profitSummary(isFresh ? orders : [], products, fees);
+  const ads = adTotals(isFresh ? campaigns : []);
+  const beforeAds = profitSummary(isFresh ? orders : [], products, fees);
+  const profit = profitSummary(isFresh ? orders : [], products, fees, ads.spend);
+  const isReady = (p: ProductItem) => (isFresh ? !!p.listings : p.status === 'live');
+  const restockSoon = products
+    .map((p) => ({ p, cover: stockCover(p, orders) }))
+    .filter(({ p, cover }) => p.stock === 0 || (cover.days !== null && cover.days <= 14))
+    .sort((a, b) => (a.cover.days ?? 0) - (b.cover.days ?? 0))
+    .slice(0, 6)
+    .map(({ p, cover }) => ({
+      id: p.id,
+      product: p.name,
+      detail:
+        p.stock === 0
+          ? 'Out of stock.'
+          : `${p.stock} left. ${cover.sold} sold recently, so it should last ${cover.text.toLowerCase()}.`,
+      borderColor: p.stock === 0 ? '#f56565' : '#f6a623',
+    }));
+  // Lowest stock first, so what needs attention is at the top.
+  const inventoryRows = [...products].sort((a, b) => a.stock - b.stock);
 
   const handleAddOrder = (order: OrderItem): string => {
     if (orders.some((o) => o.id === order.id)) return `Order ${order.id} is already in your list.`;
@@ -535,95 +502,51 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     );
   });
 
-  const handleCreateProduct = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newProdName.trim()) return;
-    const priceNum = Math.max(99, parseInt(newProdPrice, 10) || 1299);
-    const stockNum = Math.max(0, parseInt(newProdStock, 10) || 25);
-    const skuCode =
-      newProdSku.trim().toUpperCase() ||
-      `UNI-${newProdCategory.slice(0, 3).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
-
-    const created: ProductItem = {
-      id: `prod-${Date.now()}`,
-      name: newProdName.trim(),
-      sku: skuCode,
-      price: priceNum,
-      category: newProdCategory,
-      stock: stockNum,
-      status: 'live',
-      emoji: newProdEmoji,
-      platforms: newProdPlatforms.length ? newProdPlatforms : ['A', 'F'],
-      aiForecast: 'Stable',
-      salesRevenue: '₹0',
-    };
-
-    setProducts((prev) => [created, ...prev]);
+  const handleSaveProduct = (product: ProductItem) => {
+    const isNew = !products.some((p) => p.id === product.id);
+    setProducts((prev) => (isNew ? [product, ...prev] : prev.map((p) => (p.id === product.id ? product : p))));
     setShowAddProductModal(false);
-    setNewProdName('');
-    setNewProdSku('');
-    setActiveScreen('products');
-    setMappingProductId(created.id);
-    showToast(`✓ "${created.name}" added. Now let the Mapping Agent write its listings.`);
-  };
-
-  const handleRestockProduct = (prodId: string, addUnits: number) => {
-    setProducts((prev) =>
-      prev.map((p) =>
-        p.id === prodId
-          ? { ...p, stock: p.stock + addUnits, aiForecast: 'Restocked ✓' }
-          : p
-      )
-    );
-    const target = products.find((p) => p.id === prodId);
-    if (target) {
-      showToast(`✓ Reorder triggered: +${addUnits} units added to ${target.name}`);
+    setEditProductId(null);
+    if (isNew) {
+      setActiveScreen('products');
+      setMappingProductId(product.id);
+      showToast(`✓ "${product.name}" added. Next, let AI write its listings.`);
+    } else {
+      showToast('✓ Product saved.');
     }
   };
-
-  const handleCreateCampaign = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCampName.trim()) return;
-    const spend = Math.max(1, parseInt(newCampSpend, 10) || 10);
-    const roasEst = 3.9;
-    const created: CampaignItem = {
-      id: `camp-${Date.now()}`,
-      name: newCampName.trim(),
-      categories: newCampCats.trim() || 'Ethnic Wear',
-      platform: newCampPlatform,
-      spendK: spend,
-      revenueK: Math.round(spend * roasEst),
-      roas: roasEst,
-      status: 'Live',
-      aiEnabled: true,
-    };
-    setCampaigns((prev) => [created, ...prev]);
-    setShowNewCampaignModal(false);
-    setNewCampName('');
-    showToast(`✓ Campaign "${created.name}" launched with AI Bid Optimizer active!`);
+  const handleDeleteProduct = (id: string) => {
+    setProducts((prev) => prev.filter((p) => p.id !== id));
+    setEditProductId(null);
+    showToast('Product deleted.');
+  };
+  const handleSaveAd = (ad: CampaignItem) => {
+    setCampaigns((prev) => (prev.some((a) => a.id === ad.id) ? prev.map((a) => (a.id === ad.id ? ad : a)) : [ad, ...prev]));
+    showToast('✓ Ad saved.');
   };
 
   const handleExportCSV = () => {
-    const headers = ['SKU,Product Name,Category,Price (INR),Stock,Platforms'];
-    const rows = products.map(
-      (p) =>
-        `"${p.sku}","${p.name}","${p.category}",${p.price},${p.stock},"${p.platforms.join('+')}"`
-    );
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    // Quotes are doubled, and a leading = + - @ is kept from running as a formula in Excel.
+    const cell = (v: string | number) =>
+      typeof v === 'number' ? String(v) : `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+    const isOrders = activeScreen === 'orders';
+    const rows: (string | number)[][] = isOrders
+      ? [
+          ['Order ID', 'Date', 'Product', 'Sold on', 'Quantity', 'Total (INR)', 'Status'],
+          ...filteredOrders.map((o) => [o.id, o.date, o.productName, o.platform, o.quantity ?? 1, o.amount, o.status]),
+        ]
+      : [
+          ['SKU', 'Product', 'Category', 'Price (INR)', 'Stock', 'Marketplaces'],
+          ...products.map((p) => [p.sku, p.name, p.category, p.price, p.stock, p.platforms.join('+')]),
+        ];
+    const blob = new Blob(['\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `unisell_${activeScreen}_report.csv`);
-    document.body.appendChild(link);
+    link.href = url;
+    link.download = `unisell-${isOrders ? 'orders' : 'products'}-${dayKey(new Date())}.csv`;
     link.click();
-    document.body.removeChild(link);
-    showToast('⬇ Exported CSV report successfully');
-  };
-
-  const togglePlatformSelection = (code: PlatformCode) => {
-    setNewProdPlatforms((prev) =>
-      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
-    );
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`⬇ Downloaded your ${isOrders ? 'orders' : 'products'}.`);
   };
 
   const screenTitleMap: Record<DashboardScreen, { main: string; sub: string }> = {
@@ -631,9 +554,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     products: { main: 'Products', sub: '/ Listings' },
     orders: { main: 'Orders', sub: '/ Sales' },
     profit: { main: 'Profit', sub: '/ Earnings' },
-    inventory: { main: 'Inventory', sub: '/ Optimizer' },
+    inventory: { main: 'Inventory', sub: '/ Stock' },
     analytics: { main: 'Analytics', sub: '/ Insights' },
-    campaigns: { main: 'Campaigns', sub: '/ AI Manager' },
+    campaigns: { main: 'Ads', sub: '/ Tracker' },
   };
 
   const lowStockCount = products.filter((p) => p.stock > 0 && p.stock <= 10).length;
@@ -708,7 +631,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           onClick={() => setShowAddProductModal(true)}
           className="bg-[#c9a84c] text-[#090d18] px-2.5 py-1.5 rounded-md text-xs font-bold border-none cursor-pointer"
         >
-          + Listing
+          + Product
         </button>
         <button
           type="button"
@@ -773,9 +696,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             {
               id: 'campaigns' as DashboardScreen,
               icon: '📣',
-              label: 'Campaigns',
-              badge: 'NEW',
-              badgeType: 'blue',
+              label: 'Ads',
+              badge: null,
             },
           ].map((navItem) => {
             const isActive = activeScreen === navItem.id;
@@ -813,7 +735,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </ul>
 
         <div className="font-mono-code text-[0.6rem] text-[#7a7d8a] tracking-[0.15em] uppercase px-5 pt-5 pb-2">
-          AI Agents
+          AI tools
         </div>
         <ul className="list-none px-2.5 space-y-0.5">
           <li>
@@ -824,17 +746,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 setActiveScreen('products');
                 showToast(
                   products.length
-                    ? '🗺 Pick a product and click "Map & Export" to write its marketplace listings.'
-                    : '🗺 Add a product first, then the Mapping Agent writes its listings.'
+                    ? '🗺 Pick a product and click "Write listings" to write its marketplace listings.'
+                    : '🗺 Add a product first, then AI writes its listings.'
                 );
               }}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[0.83rem] font-medium text-[#7a7d8a] hover:bg-[#161d2e] hover:text-[#e8e6e0] bg-transparent border-none cursor-pointer text-left"
             >
               <span className="w-5 text-center">⟳</span>
-              <span>Mapping Agent</span>
-              <span className="ml-auto bg-[#3ecf8e] text-[#090d18] text-[0.6rem] font-bold px-2 py-0.5 rounded-full">
-                ON
-              </span>
+              <span>Listing writer</span>
             </button>
           </li>
           <li>
@@ -842,29 +761,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               type="button"
               onClick={() => {
                 setSidebarOpen(false);
-                openChatWithPrompt(
-                  'What is the Campaign Manager AI agent doing for my business right now?'
-                );
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[0.83rem] font-medium text-[#7a7d8a] hover:bg-[#161d2e] hover:text-[#e8e6e0] bg-transparent border-none cursor-pointer text-left"
-            >
-              <span className="w-5 text-center">◉</span>
-              <span>Campaign Mgr</span>
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              onClick={() => {
-                setSidebarOpen(false);
-                openChatWithPrompt(
-                  'How is the AI Customer Agent performing today? Any stats?'
-                );
+                setChatOpen(true);
               }}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[0.83rem] font-medium text-[#7a7d8a] hover:bg-[#161d2e] hover:text-[#e8e6e0] bg-transparent border-none cursor-pointer text-left"
             >
               <span className="w-5 text-center">✦</span>
-              <span>Customer AI</span>
+              <span>Ask AI</span>
             </button>
           </li>
         </ul>
@@ -1036,13 +938,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <div className="flex items-center gap-2 relative">
             <button
               type="button"
-              onClick={() => showToast('📅 Showing sample metrics for the current billing cycle')}
-              className="bg-[#161d2e] border border-white/8 hover:border-[#c9a84c]/30 hover:text-[#c9a84c] rounded-lg px-3 py-1.5 text-[#7a7d8a] text-xs cursor-pointer transition-colors whitespace-nowrap"
-            >
-              📅 Live Cycle
-            </button>
-            <button
-              type="button"
               onClick={handleExportCSV}
               className="bg-[#161d2e] border border-white/8 hover:border-[#c9a84c]/30 hover:text-[#c9a84c] rounded-lg px-3 py-1.5 text-[#7a7d8a] text-xs cursor-pointer transition-colors whitespace-nowrap"
             >
@@ -1056,9 +951,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               className="w-8 h-8 rounded-lg bg-[#161d2e] border border-white/8 hover:border-[#c9a84c]/30 flex items-center justify-center cursor-pointer text-sm relative"
             >
               🔔
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#c9a84c] text-[#090d18] text-[0.55rem] font-bold flex items-center justify-center">
-                {shownAlerts.length}
-              </span>
+              {shownAlerts.length > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#c9a84c] text-[#090d18] text-[0.55rem] font-bold flex items-center justify-center">
+                  {shownAlerts.length}
+                </span>
+              )}
             </button>
 
             <button
@@ -1076,7 +973,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               onClick={() => setShowAddProductModal(true)}
               className="bg-[#c9a84c] hover:bg-[#e8c97a] text-[#090d18] border-none rounded-lg px-4 py-1.5 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
             >
-              + New Listing
+              + Add product
             </button>
 
             {/* Notifications Dropdown */}
@@ -1084,7 +981,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <div className="absolute right-0 top-11 w-80 bg-[#0f1420] border border-[#c9a84c]/30 rounded-xl shadow-2xl p-4 z-50">
                 <div className="flex items-center justify-between mb-3">
                   <span className="font-mono-code text-xs text-[#c9a84c] uppercase tracking-wider">
-                    AI Agent Notifications
+                    Things to check
                   </span>
                   <button
                     type="button"
@@ -1095,6 +992,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </button>
                 </div>
                 <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {!shownAlerts.length && (
+                    <div className="text-xs text-[#a8aab8]">Nothing needs your attention right now.</div>
+                  )}
                   {shownAlerts.map((al) => (
                     <div
                       key={al.id}
@@ -1137,7 +1037,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   },
                   {
                     icon: '⊞',
-                    label: 'Active Listings',
+                    label: 'Products',
                     val: isFresh ? String(products.filter((p) => p.status === 'live').length) : '1,284',
                     delta: isFresh ? '' : '+42 new',
                     deltaSub: isFresh ? 'in your store' : 'this week',
@@ -1323,10 +1223,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                 <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5">
                   <div className="font-mono-code text-[0.7rem] text-[#7a7d8a] tracking-[0.1em] uppercase mb-3">
-                    🤖 AI Agent Alerts
+                    Things to check
                   </div>
                   <div className="space-y-2.5">
-                    {shownAlerts.map((al) => (
+                    {!shownAlerts.length && (
+                    <div className="text-xs text-[#a8aab8]">Nothing needs your attention right now.</div>
+                  )}
+                  {shownAlerts.map((al) => (
                       <div
                         key={al.id}
                         className="flex items-start gap-3 p-3 bg-[#161d2e] rounded-lg border-l-[3px]"
@@ -1358,7 +1261,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </div>
                 <div className="flex-1">
                   <div className="text-sm font-semibold text-[#c9a84c] mb-0.5">
-                    AI Mapping Agent 2.0 — Active
+                    AI writes your listings
                   </div>
                   <div className="text-xs text-[#7a7d8a]">
                     Add a product once and AI writes its listings for Amazon, Flipkart and Meesho. You then upload the files.
@@ -1395,15 +1298,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   { id: 'all' as const, label: `All (${products.length})` },
                   {
                     id: 'live' as const,
-                    label: `Live (${products.filter((p) => p.status === 'live').length})`,
+                    label: `Listings ready (${products.filter(isReady).length})`,
                   },
                   {
                     id: 'draft' as const,
-                    label: `Draft (${products.filter((p) => p.status === 'draft').length})`,
+                    label: `No listings yet (${products.filter((p) => !isReady(p)).length})`,
                   },
                   {
                     id: 'low' as const,
-                    label: `Low Stock (${products.filter((p) => p.stock <= 10).length})`,
+                    label: `Low stock (${products.filter((p) => p.stock <= 10).length})`,
                   },
                 ].map((tab) => (
                   <button
@@ -1434,7 +1337,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 {filteredProducts.map((prod) => (
                   <div
                     key={prod.id}
-                    onClick={() => setSelectedProductModal(prod)}
+                    onClick={() => setEditProductId(prod.id)}
                     className="bg-[#0f1420] border border-white/6 hover:border-[#c9a84c]/35 rounded-xl overflow-hidden transition-all hover:-translate-y-1 cursor-pointer shadow-lg"
                   >
                     <div className="h-[130px] bg-[#161d2e] flex items-center justify-center text-4xl border-b border-white/6 relative">
@@ -1497,25 +1400,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                             : 'bg-[#c9a84c]/10 border-[#c9a84c]/35 text-[#c9a84c] hover:bg-[#c9a84c]/20'
                         }`}
                       >
-                        {prod.listings ? '✓ Listings ready · Export' : '🗺 Map & Export'}
+                        {prod.listings ? '✓ Listings ready · Export' : '✨ Write listings'}
                       </button>
                     </div>
                   </div>
                 ))}
 
-                {/* Add Product via AI Dashed Card */}
-                <div
-                  onClick={() =>
-                    openChatWithPrompt(
-                      'Help me list a new product — a handcrafted Rajasthani mirror work kurti priced at ₹1,599'
-                    )
-                  }
+                {/* Add product card */}
+                <button
+                  type="button"
+                  onClick={() => setShowAddProductModal(true)}
                   className="border border-dashed border-[#c9a84c]/35 bg-[#161d2e]/60 hover:bg-[#161d2e] rounded-xl flex flex-col items-center justify-center min-h-[220px] cursor-pointer gap-1.5 p-6 text-center transition-colors"
                 >
                   <div className="text-3xl text-[#c9a84c]/60">+</div>
-                  <div className="text-sm font-medium text-[#a8aab8]">Add Product via AI</div>
-                  <div className="text-xs text-[#7a7d8a]">AI writes the listings</div>
-                </div>
+                  <div className="text-sm font-medium text-[#a8aab8]">Add a product</div>
+                  <div className="text-xs text-[#7a7d8a]">Then AI writes its listings</div>
+                </button>
               </div>
             </div>
           )}
@@ -1543,6 +1443,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               orders={orders}
               products={products}
               fees={fees}
+              adSpend={ads.spend}
               readOnly={!isFresh}
               onSaveFees={(next) => {
                 setFees(next);
@@ -1595,14 +1496,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </div>
 
                 <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 relative">
-                  <div className="absolute top-4 right-4 text-2xl opacity-30">🤖</div>
+                  <div className="absolute top-4 right-4 text-2xl opacity-30">🔢</div>
                   <div className="font-mono-code text-[0.68rem] text-[#7a7d8a] uppercase">
-                    AI Reorders
+                    Pieces in stock
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#3ecf8e] my-1.5 font-mono-code">
-                    {isFresh ? '0' : '8'}
+                    {products.reduce((n, p) => n + p.stock, 0).toLocaleString('en-IN')}
                   </div>
-                  <div className="text-xs text-[#7a7d8a]">auto-triggered</div>
+                  <div className="text-xs text-[#7a7d8a]">across all products</div>
                 </div>
               </div>
 
@@ -1621,13 +1522,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           Level
                         </th>
                         <th className="text-left py-2.5 px-2 font-normal hidden sm:table-cell">
-                          AI Forecast
+                          Should last
                         </th>
                         <th className="text-right py-2.5 px-2 font-normal">Action</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {products.slice(0, 6).map((item) => {
+                      {inventoryRows.map((item) => {
                         const isOut = item.stock === 0;
                         const isLow = item.stock > 0 && item.stock <= 10;
                         const barPct = Math.min(100, Math.round((item.stock / 150) * 100));
@@ -1661,36 +1562,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                               </div>
                             </td>
                             <td className="py-3 px-2 font-mono-code text-[#c9a84c] hidden sm:table-cell">
-                              {item.aiForecast}
+                              {isFresh ? stockCover(item, orders).text : item.coverText}
                             </td>
                             <td className="py-3 px-2 text-right">
-                              <div className="inline-flex items-center gap-1.5">
-                                {isOut ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRestockProduct(item.id, 40)}
-                                    className="bg-[#f56565]/15 border border-[#f56565]/40 text-[#f56565] hover:bg-[#f56565] hover:text-[#090d18] rounded px-2.5 py-1 text-[0.7rem] font-semibold cursor-pointer transition-colors"
-                                  >
-                                    +40 Urgent
-                                  </button>
-                                ) : isLow ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRestockProduct(item.id, 50)}
-                                    className="bg-[#f6a623]/15 border border-[#f6a623]/40 text-[#f6a623] hover:bg-[#f6a623] hover:text-[#090d18] rounded px-2.5 py-1 text-[0.7rem] font-semibold cursor-pointer transition-colors"
-                                  >
-                                    +50 Reorder
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedProductModal(item)}
-                                    className="bg-[#161d2e] border border-white/10 text-[#a8aab8] hover:border-[#c9a84c] hover:text-[#c9a84c] rounded px-2.5 py-1 text-[0.7rem] cursor-pointer transition-colors"
-                                  >
-                                    Review
-                                  </button>
-                                )}
-                              </div>
+                              <button
+                                type="button"
+                                aria-label={`Update stock of ${item.name}`}
+                                onClick={() => setEditProductId(item.id)}
+                                className="bg-[#161d2e] border border-white/10 text-[#a8aab8] hover:border-[#c9a84c] hover:text-[#c9a84c] rounded px-2.5 py-1 text-[0.7rem] cursor-pointer transition-colors"
+                              >
+                                Update
+                              </button>
                             </td>
                           </tr>
                         );
@@ -1701,38 +1583,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                 <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5">
                   <div className="font-mono-code text-[0.7rem] text-[#7a7d8a] tracking-[0.1em] uppercase mb-3">
-                    🤖 AI Demand Forecasts
+                    Restock soon
                   </div>
                   <div className="space-y-2.5">
-                    {(isFresh ? [] : INITIAL_FORECASTS).map((fc) => (
+                    {(isFresh ? restockSoon : INITIAL_FORECASTS).map((fc) => (
                       <div
                         key={fc.id}
                         className="p-3.5 bg-[#161d2e] rounded-lg border-l-[3px]"
                         style={{ borderLeftColor: fc.borderColor }}
                       >
-                        <div className="text-xs font-semibold text-[#e8e6e0] mb-1">
-                          {fc.product}
-                        </div>
-                        <div className="text-xs text-[#7a7d8a] leading-relaxed">{fc.detail}</div>
-                        <button
-                          type="button"
-                          onClick={() => fc.prompt && openChatWithPrompt(fc.prompt)}
-                          className="mt-2 text-[0.72rem] text-[#c9a84c] hover:underline font-semibold bg-transparent border-none cursor-pointer p-0"
-                        >
-                          {fc.actionLabel}
-                        </button>
+                        <div className="text-xs font-semibold text-[#e8e6e0] mb-1">{fc.product}</div>
+                        <div className="text-xs text-[#a8aab8] leading-relaxed">{fc.detail}</div>
                       </div>
                     ))}
+                    {isFresh && restockSoon.length === 0 && (
+                      <div className="text-xs text-[#a8aab8]">
+                        Nothing yet. This looks at your last 30 days of orders and lists what could run out in 2 weeks.
+                      </div>
+                    )}
                   </div>
-                </div>
-              </div>
-
-              <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5">
-                <div className="font-mono-code text-[0.7rem] text-[#7a7d8a] tracking-[0.1em] uppercase mb-2">
-                  Stock Movement — Last 30 Days
-                </div>
-                <div className="h-[180px]">
-                  {isFresh ? <EmptyChartState title="Not tracked yet." hint="Stock history is coming later." /> : <StockMovementBarChart />}
                 </div>
               </div>
             </div>
@@ -1783,13 +1652,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 relative">
                   <div className="absolute top-4 right-4 text-2xl opacity-30">📣</div>
                   <div className="font-mono-code text-[0.68rem] text-[#7a7d8a] uppercase">
-                    Avg ROAS
+                    Sales per ₹1 of ads
                   </div>
                   <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    {isFresh ? '—' : '4.2x'}
+                    {isFresh ? (ads.perRupee === null ? '—' : `₹${ads.perRupee.toFixed(1)}`) : '₹4.2'}
                   </div>
                   <div className="text-xs text-[#3ecf8e]">
-                    ↑ 25% <span className="text-[#7a7d8a]">AI optimised</span>
+                    ↑ 25% <span className="text-[#7a7d8a]">vs last month</span>
                   </div>
                 </div>
               </div>
@@ -1914,286 +1783,46 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                 <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5">
                   <div className="font-mono-code text-[0.7rem] text-[#7a7d8a] tracking-[0.1em] uppercase mb-2">
-                    AI Campaign Performance
+                    Ad results
                   </div>
                   <div className="h-[230px]">
-                    {isFresh ? <EmptyChartState title="No ad results yet." hint="Ad accounts aren't connected." /> : <CampaignPerformanceChart />}
+                    {!isFresh ? (
+                      <CampaignPerformanceChart />
+                    ) : campaigns.length === 0 ? (
+                      <EmptyChartState title="No ads yet." hint="Add them on the Ads page to see how they did." />
+                    ) : (
+                      <div className="h-full overflow-y-auto space-y-2">
+                        {[...campaigns].sort((a, b) => b.spend - a.spend).map((ad) => (
+                          <div key={ad.id} className="flex items-center gap-3 px-3.5 py-2.5 bg-[#161d2e] rounded-lg text-xs">
+                            <span className="flex-1 min-w-0 truncate">{ad.name}</span>
+                            <span className="text-[#a8aab8]">Spent {formatRupees(ad.spend)}</span>
+                            <span className="text-[#c9a84c]">
+                              Sold {ad.sales === undefined ? '—' : formatRupees(ad.sales)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* SCREEN 5: CAMPAIGNS */}
+          {/* SCREEN 5: ADS */}
           {activeScreen === 'campaigns' && (
-            <div className="unisell-fade-up space-y-5">
-              {/* KPI Grid */}
-              <div className={`grid grid-cols-2 lg:grid-cols-4 gap-4 ${isFresh ? 'unisell-kpi-fresh' : ''}`}>
-                <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 relative">
-                  <div className="absolute top-4 right-4 text-2xl opacity-30">📣</div>
-                  <div className="font-mono-code text-[0.68rem] text-[#7a7d8a] uppercase">
-                    Active Campaigns
-                  </div>
-                  <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    {(isFresh ? 0 : 2) + campaigns.filter((c) => c.status === 'Live').length}
-                  </div>
-                  <div className="text-xs text-[#3ecf8e]">↑ 2 new</div>
-                </div>
-
-                <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 relative">
-                  <div className="absolute top-4 right-4 text-2xl opacity-30">💰</div>
-                  <div className="font-mono-code text-[0.68rem] text-[#7a7d8a] uppercase">
-                    Total Ad Spend
-                  </div>
-                  <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    {isFresh ? '₹0' : '₹64K'}
-                  </div>
-                  <div className="text-xs text-[#7a7d8a]">this month</div>
-                </div>
-
-                <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 relative">
-                  <div className="absolute top-4 right-4 text-2xl opacity-30">📈</div>
-                  <div className="font-mono-code text-[0.68rem] text-[#7a7d8a] uppercase">
-                    Avg ROAS
-                  </div>
-                  <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#3ecf8e] my-1.5 font-mono-code">
-                    {isFresh ? '—' : '4.2x'}
-                  </div>
-                  <div className="text-xs text-[#3ecf8e]">
-                    ↑ 25% <span className="text-[#7a7d8a]">AI boost</span>
-                  </div>
-                </div>
-
-                <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 relative">
-                  <div className="absolute top-4 right-4 text-2xl opacity-30">🎯</div>
-                  <div className="font-mono-code text-[0.68rem] text-[#7a7d8a] uppercase">
-                    Revenue from Ads
-                  </div>
-                  <div className="font-serif-display text-3xl sm:text-4xl font-bold text-[#c9a84c] my-1.5 font-mono-code">
-                    {isFresh ? '₹0' : '₹2.7L'}
-                  </div>
-                  <div className="text-xs text-[#3ecf8e]">↑ 18%</div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-4">
-                <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5 overflow-x-auto">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="font-mono-code text-[0.7rem] text-[#7a7d8a] tracking-[0.1em] uppercase">
-                      Active Campaigns
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowNewCampaignModal(true)}
-                      className="bg-[#c9a84c] hover:bg-[#e8c97a] text-[#090d18] border-none rounded-lg px-3.5 py-1.5 text-xs font-bold cursor-pointer"
-                    >
-                      + New Campaign
-                    </button>
-                  </div>
-
-                  <table className="w-full border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-white/6 text-[#7a7d8a] font-mono-code text-[0.65rem] uppercase">
-                        <th className="text-left py-2.5 px-2 font-normal">Campaign</th>
-                        <th className="text-left py-2.5 px-2 font-normal">Platform</th>
-                        <th className="text-right py-2.5 px-2 font-normal hidden sm:table-cell">
-                          Spend
-                        </th>
-                        <th className="text-right py-2.5 px-2 font-normal hidden sm:table-cell">
-                          Revenue
-                        </th>
-                        <th className="text-right py-2.5 px-2 font-normal">ROAS</th>
-                        <th className="text-right py-2.5 px-2 font-normal">Status</th>
-                        <th className="text-right py-2.5 px-2 font-normal">AI</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {campaigns.map((camp) => {
-                        const platColor =
-                          camp.platform === 'Amazon'
-                            ? '#ff9900'
-                            : camp.platform === 'Flipkart'
-                            ? '#2874f0'
-                            : camp.platform === 'Meesho'
-                            ? '#e94560'
-                            : camp.platform === 'ONDC'
-                            ? '#3ecf8e'
-                            : '#f6a623';
-                        const roasColor =
-                          camp.roas >= 4.0
-                            ? 'text-[#3ecf8e]'
-                            : camp.roas >= 3.0
-                            ? 'text-[#f6a623]'
-                            : 'text-[#f56565]';
-                        return (
-                          <tr
-                            key={camp.id}
-                            className="border-b border-white/[0.03] hover:bg-[#161d2e] transition-colors"
-                          >
-                            <td className="py-3 px-2">
-                              <div className="font-semibold text-[#e8e6e0]">{camp.name}</div>
-                              <div className="text-[0.68rem] text-[#7a7d8a]">{camp.categories}</div>
-                            </td>
-                            <td className="py-3 px-2 font-medium" style={{ color: platColor }}>
-                              {camp.platform}
-                            </td>
-                            <td className="py-3 px-2 text-right font-mono-code text-[#a8aab8] hidden sm:table-cell">
-                              ₹{camp.spendK}K
-                            </td>
-                            <td className="py-3 px-2 text-right font-mono-code text-[#c9a84c] hidden sm:table-cell">
-                              ₹{camp.revenueK}K
-                            </td>
-                            <td className={`py-3 px-2 text-right font-mono-code font-semibold ${roasColor}`}>
-                              {camp.roas.toFixed(1)}x
-                            </td>
-                            <td className="py-3 px-2 text-right">
-                              <span
-                                className={`text-[0.68rem] font-semibold uppercase ${
-                                  camp.status === 'Live'
-                                    ? 'text-[#3ecf8e]'
-                                    : camp.status === 'Paused'
-                                    ? 'text-[#f6a623]'
-                                    : 'text-[#7a7d8a]'
-                                }`}
-                              >
-                                {camp.status}
-                              </span>
-                            </td>
-                            <td className="py-3 px-2 text-right">
-                              <button
-                                type="button"
-                                aria-label={`Toggle AI optimization for ${camp.name}`}
-                                onClick={() => {
-                                  setCampaigns((prev) =>
-                                    prev.map((c) =>
-                                      c.id === camp.id ? { ...c, aiEnabled: !c.aiEnabled } : c
-                                    )
-                                  );
-                                }}
-                                className={`w-9 h-5 rounded-full relative transition-colors cursor-pointer border ${
-                                  camp.aiEnabled
-                                    ? 'bg-[#3ecf8e]/30 border-[#3ecf8e]'
-                                    : 'bg-[#161d2e] border-white/10'
-                                }`}
-                              >
-                                <span
-                                  className={`absolute top-0.5 w-3.5 h-3.5 rounded-full transition-all ${
-                                    camp.aiEnabled
-                                      ? 'left-[18px] bg-[#3ecf8e]'
-                                      : 'left-0.5 bg-[#7a7d8a]'
-                                  }`}
-                                />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* AI Campaign Suggestions */}
-                <div
-                  className="border border-[#c9a84c]/30 rounded-xl p-5"
-                  style={{
-                    background: 'linear-gradient(135deg, rgba(201,168,76,0.08), transparent)',
-                  }}
-                >
-                  <div className="font-mono-code text-xs text-[#c9a84c] tracking-wider uppercase mb-3">
-                    🤖 AI Campaign Suggestions
-                  </div>
-                  <div className="space-y-2.5">
-                    {[
-                      {
-                        label: '🔥 Boost Diwali Campaign Budget',
-                        text: 'ROAS at 4.6x — well above break-even. Increasing budget by ₹8K could yield ₹37K additional revenue.',
-                        action: '→ Ask AI for full analysis',
-                        prompt:
-                          'My Diwali Sale campaign on Amazon is at 4.6x ROAS. Should I increase the budget by ₹8K? Give me a detailed analysis and recommendation.',
-                      },
-                      {
-                        label: '⚠ Meesho Campaign Underperforming',
-                        text: 'Budget Ethnic Wear at 3.2x ROAS. AI recommends switching to video ads and refining audience targeting.',
-                        action: '→ Get optimisation tips',
-                        prompt:
-                          'My Meesho Budget Ethnic Wear campaign ROAS is only 3.2x. How can I improve it? Should I try video ads or change my audience targeting?',
-                      },
-                      {
-                        label: '✦ Flipkart Big Billion Days Prep',
-                        text: 'Big Billion Days coming next month. Launch 3 campaigns now to build relevance score early.',
-                        action: '→ Plan Big Billion strategy',
-                        prompt:
-                          'Flipkart Big Billion Days is next month. Help me plan a campaign strategy for my ethnic wear store. Which products to push, what budget, and what ad types?',
-                      },
-                    ].filter(() => !isFresh).map((sug, idx) => (
-                      <div
-                        key={idx}
-                        className="p-3.5 bg-[#161d2e] rounded-lg border-l-[3px] border-[#c9a84c]"
-                      >
-                        <div className="text-xs font-semibold text-[#e8e6e0] mb-1">{sug.label}</div>
-                        <div className="text-xs text-[#7a7d8a] leading-relaxed">{sug.text}</div>
-                        <button
-                          type="button"
-                          onClick={() => openChatWithPrompt(sug.prompt)}
-                          className="mt-2 text-[0.72rem] text-[#c9a84c] hover:underline font-semibold bg-transparent border-none cursor-pointer p-0"
-                        >
-                          {sug.action}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5">
-                  <div className="font-mono-code text-[0.7rem] text-[#7a7d8a] tracking-[0.1em] uppercase mb-2">
-                    ROAS Trend — Last 4 Weeks
-                  </div>
-                  <div className="h-[200px]">
-                    {isFresh ? <EmptyChartState title="No ad results yet." hint="Ad accounts aren't connected." /> : <RoasTrendChart />}
-                  </div>
-                </div>
-
-                <div className="bg-[#0f1420] border border-white/6 rounded-xl p-5">
-                  <div className="font-mono-code text-[0.7rem] text-[#7a7d8a] tracking-[0.1em] uppercase mb-3">
-                    Ad Spend by Platform
-                  </div>
-                  <div className="space-y-2.5">
-                    {[
-                      { name: 'Amazon', color: '#ff9900', spend: '₹28K', pct: 88, roas: '4.4x', good: true },
-                      { name: 'Flipkart', color: '#2874f0', spend: '₹12K', pct: 55, roas: '4.1x', good: true },
-                      { name: 'Meesho', color: '#e94560', spend: '₹8K', pct: 30, roas: '3.2x', good: false },
-                      { name: 'ONDC', color: '#3ecf8e', spend: '₹5K', pct: 18, roas: '2.8x', good: false },
-                      { name: 'Meta Ads', color: '#f6a623', spend: '₹11K', pct: 42, roas: '3.8x', good: true },
-                    ].filter(() => !isFresh).map((ad) => (
-                      <div
-                        key={ad.name}
-                        className="flex items-center gap-3 px-3.5 py-2.5 bg-[#161d2e] rounded-lg"
-                      >
-                        <div className="text-xs font-semibold w-20" style={{ color: ad.color }}>
-                          {ad.name}
-                        </div>
-                        <div className="font-mono-code text-xs text-[#7a7d8a] w-12">{ad.spend}</div>
-                        <div className="flex-1 h-1.5 bg-white/6 rounded overflow-hidden">
-                          <div
-                            className="h-full rounded"
-                            style={{ width: `${ad.pct}%`, backgroundColor: ad.color, opacity: 0.8 }}
-                          />
-                        </div>
-                        <div
-                          className={`font-mono-code text-xs font-semibold w-10 text-right ${
-                            ad.good ? 'text-[#3ecf8e]' : 'text-[#f6a623]'
-                          }`}
-                        >
-                          {ad.roas}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <AdsScreen
+              ads={campaigns}
+              margin={isFresh ? beforeAds.margin : 28.4}
+              readOnly={!isFresh}
+              onSave={handleSaveAd}
+              onDelete={(id) => {
+                setCampaigns((prev) => prev.filter((a) => a.id !== id));
+                showToast('Ad deleted.');
+              }}
+              onOpenProfit={() => setActiveScreen('profit')}
+              onUseOwnStore={() => setShowStoreModeModal(true)}
+            />
           )}
         </main>
       </div>
@@ -2214,7 +1843,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <div className="text-sm font-semibold text-[#c9a84c]">UNISELL AI Assistant</div>
               <div className="text-[0.68rem] text-[#3ecf8e] flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#3ecf8e]" />
-                <span>Online · Live Store Intelligence</span>
+                <span>{isFresh ? 'Uses your store data' : 'Uses the sample store'}</span>
               </div>
             </div>
             <button
@@ -2293,8 +1922,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 prompt: 'Which products should I restock urgently?',
               },
               {
-                label: '📣 Campaign ideas',
-                prompt: 'Give me 3 campaign ideas for the upcoming wedding season',
+                label: '📣 Ad ideas',
+                prompt: 'Give me 3 ad ideas for the upcoming wedding season',
               },
               {
                 label: '📈 Boost Meesho',
@@ -2324,7 +1953,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               type="text"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Ask about inventory, campaigns, sales..."
+              placeholder="Ask about stock, sales or profit..."
               aria-label="Ask UNISELL AI Assistant"
               className="flex-1 bg-[#161d2e] border border-white/8 focus:border-[#c9a84c]/40 rounded-lg px-3.5 py-2 text-xs text-[#e8e6e0] outline-none"
             />
@@ -2352,330 +1981,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </button>
       )}
 
-      {/* MODAL: ADD NEW PRODUCT */}
-      {showAddProductModal && (
-        <div
-          onClick={() => setShowAddProductModal(false)}
-          className="fixed inset-0 bg-[#090d18]/85 backdrop-blur-xs flex items-center justify-center z-[2000] p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-[#0f1420] border border-[#c9a84c]/35 rounded-2xl p-6 sm:p-8 w-full max-w-md relative shadow-2xl"
-          >
-            <button
-              type="button"
-              aria-label="Close Add Product modal"
-              onClick={() => setShowAddProductModal(false)}
-              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[#161d2e] border border-white/8 text-[#7a7d8a] hover:text-[#c9a84c] flex items-center justify-center cursor-pointer"
-            >
-              ✕
-            </button>
-            <div className="font-mono-code text-[0.65rem] text-[#c9a84c] uppercase tracking-widest mb-1">
-              AI Mapping Agent 2.0
-            </div>
-            <h3 className="font-serif-display text-2xl font-bold mb-4">
-              List Once, Publish Everywhere
-            </h3>
-
-            <form onSubmit={handleCreateProduct} className="space-y-3.5">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs text-[#7a7d8a]">Product Title</label>
-                  <button
-                    type="button"
-                    disabled={aiListingLoading}
-                    onClick={handleOptimizeListingWithAI}
-                    className="text-[11px] font-mono-code text-[#c9a84c] hover:text-[#e8c97a] bg-[#c9a84c]/15 border border-[#c9a84c]/35 rounded px-2 py-0.5 cursor-pointer transition-colors"
-                  >
-                    {aiListingLoading ? '✨ Optimizing with AI...' : '✨ AI Auto-Optimize SEO & HSN'}
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  required
-                  value={newProdName}
-                  onChange={(e) => setNewProdName(e.target.value)}
-                  placeholder="e.g. Rajasthani Mirror Work Kurti"
-                  className="w-full bg-[#161d2e] border border-white/10 focus:border-[#c9a84c] rounded-lg px-3.5 py-2 text-xs text-[#e8e6e0] outline-none"
-                />
-              </div>
-
-              {aiListingMeta && (
-                <div className="p-3 rounded-lg bg-[#161d2e] border border-[#c9a84c]/30 text-xs space-y-1">
-                  <div className="flex items-center justify-between text-[#c9a84c] font-mono-code text-[11px]">
-                    <span>HSN: {aiListingMeta.hsnCode} ({aiListingMeta.gstSlab})</span>
-                    <span>Meesho Smart Price: ₹{aiListingMeta.meeshoPrice}</span>
-                  </div>
-                  {aiListingMeta.highlights.map((hl, idx) => (
-                    <div key={idx} className="text-[11px] text-[#a8aab8]">
-                      ✓ {hl}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-[#7a7d8a] mb-1">Price (₹)</label>
-                  <input
-                    type="number"
-                    required
-                    value={newProdPrice}
-                    onChange={(e) => setNewProdPrice(e.target.value)}
-                    className="w-full bg-[#161d2e] border border-white/10 focus:border-[#c9a84c] rounded-lg px-3.5 py-2 text-xs text-[#e8e6e0] outline-none font-mono-code"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#7a7d8a] mb-1">Initial Stock</label>
-                  <input
-                    type="number"
-                    required
-                    value={newProdStock}
-                    onChange={(e) => setNewProdStock(e.target.value)}
-                    className="w-full bg-[#161d2e] border border-white/10 focus:border-[#c9a84c] rounded-lg px-3.5 py-2 text-xs text-[#e8e6e0] outline-none font-mono-code"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-[#7a7d8a] mb-1">Category</label>
-                  <select
-                    value={newProdCategory}
-                    onChange={(e) => setNewProdCategory(e.target.value)}
-                    className="w-full bg-[#161d2e] border border-white/10 focus:border-[#c9a84c] rounded-lg px-3 py-2 text-xs text-[#e8e6e0] outline-none"
-                  >
-                    <option value="Sarees">Sarees</option>
-                    <option value="Kurtas">Kurtas</option>
-                    <option value="Ethnic Wear">Ethnic Wear</option>
-                    <option value="Dupattas">Dupattas</option>
-                    <option value="Shawls">Shawls</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-[#7a7d8a] mb-1">Icon</label>
-                  <select
-                    value={newProdEmoji}
-                    onChange={(e) => setNewProdEmoji(e.target.value)}
-                    className="w-full bg-[#161d2e] border border-white/10 focus:border-[#c9a84c] rounded-lg px-3 py-2 text-xs text-[#e8e6e0] outline-none"
-                  >
-                    <option value="👘">👘 Kurta</option>
-                    <option value="🥻">🥻 Saree</option>
-                    <option value="👗">👗 Lehenga</option>
-                    <option value="🧣">🧣 Dupatta</option>
-                    <option value="🧥">🧥 Shawl</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-[#7a7d8a] mb-1.5">
-                  Target Marketplaces (Auto-Map)
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['A', 'F', 'M', 'O'] as PlatformCode[]).map((code) => {
-                    const active = newProdPlatforms.includes(code);
-                    return (
-                      <button
-                        key={code}
-                        type="button"
-                        onClick={() => togglePlatformSelection(code)}
-                        className={`py-2 px-3 rounded-lg text-xs font-medium flex items-center gap-2 border cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[#c9a84c]/15 border-[#c9a84c] text-[#e8e6e0]'
-                            : 'bg-[#161d2e] border-white/8 text-[#7a7d8a]'
-                        }`}
-                      >
-                        <span
-                          className="w-4 h-4 rounded text-[0.6rem] font-bold flex items-center justify-center"
-                          style={{
-                            backgroundColor: PLATFORM_BADGE_STYLE[code].bg,
-                            color: PLATFORM_BADGE_STYLE[code].color,
-                          }}
-                        >
-                          {code}
-                        </span>
-                        <span>{PLATFORM_BADGE_STYLE[code].name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full bg-[#c9a84c] hover:bg-[#e8c97a] text-[#090d18] font-bold py-3 rounded-lg text-xs cursor-pointer border-none mt-2"
-              >
-                ⚡ Auto-Map &amp; Publish Listing →
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: NEW CAMPAIGN */}
-      {showNewCampaignModal && (
-        <div
-          onClick={() => setShowNewCampaignModal(false)}
-          className="fixed inset-0 bg-[#090d18]/85 backdrop-blur-xs flex items-center justify-center z-[2000] p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-[#0f1420] border border-[#c9a84c]/35 rounded-2xl p-6 sm:p-8 w-full max-w-md relative shadow-2xl"
-          >
-            <button
-              type="button"
-              aria-label="Close New Campaign modal"
-              onClick={() => setShowNewCampaignModal(false)}
-              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[#161d2e] border border-white/8 text-[#7a7d8a] hover:text-[#c9a84c] flex items-center justify-center cursor-pointer"
-            >
-              ✕
-            </button>
-            <div className="font-mono-code text-[0.65rem] text-[#c9a84c] uppercase tracking-widest mb-1">
-              AI Campaign Manager
-            </div>
-            <h3 className="font-serif-display text-2xl font-bold mb-4">Launch New Ad Campaign</h3>
-
-            <form onSubmit={handleCreateCampaign} className="space-y-3.5">
-              <div>
-                <label className="block text-xs text-[#7a7d8a] mb-1">Campaign Name</label>
-                <input
-                  type="text"
-                  required
-                  value={newCampName}
-                  onChange={(e) => setNewCampName(e.target.value)}
-                  placeholder="e.g. Festive Silk Saree Boost"
-                  className="w-full bg-[#161d2e] border border-white/10 focus:border-[#c9a84c] rounded-lg px-3.5 py-2 text-xs text-[#e8e6e0] outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-[#7a7d8a] mb-1">Platform</label>
-                  <select
-                    value={newCampPlatform}
-                    onChange={(e) =>
-                      setNewCampPlatform(
-                        e.target.value as 'Amazon' | 'Flipkart' | 'Meesho' | 'ONDC' | 'Meta Ads'
-                      )
-                    }
-                    className="w-full bg-[#161d2e] border border-white/10 focus:border-[#c9a84c] rounded-lg px-3 py-2 text-xs text-[#e8e6e0] outline-none"
-                  >
-                    <option value="Amazon">Amazon</option>
-                    <option value="Flipkart">Flipkart</option>
-                    <option value="Meesho">Meesho</option>
-                    <option value="ONDC">ONDC</option>
-                    <option value="Meta Ads">Meta Ads</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-[#7a7d8a] mb-1">Budget (₹ in K)</label>
-                  <input
-                    type="number"
-                    required
-                    value={newCampSpend}
-                    onChange={(e) => setNewCampSpend(e.target.value)}
-                    className="w-full bg-[#161d2e] border border-white/10 focus:border-[#c9a84c] rounded-lg px-3.5 py-2 text-xs text-[#e8e6e0] outline-none font-mono-code"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-[#7a7d8a] mb-1">Target Categories</label>
-                <input
-                  type="text"
-                  value={newCampCats}
-                  onChange={(e) => setNewCampCats(e.target.value)}
-                  className="w-full bg-[#161d2e] border border-white/10 focus:border-[#c9a84c] rounded-lg px-3.5 py-2 text-xs text-[#e8e6e0] outline-none"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full bg-[#c9a84c] hover:bg-[#e8c97a] text-[#090d18] font-bold py-3 rounded-lg text-xs cursor-pointer border-none mt-2"
-              >
-                📣 Launch Campaign with AI Bidding →
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: PRODUCT DETAIL / QUICK RESTOCK */}
-      {selectedProductModal && (
-        <div
-          onClick={() => setSelectedProductModal(null)}
-          className="fixed inset-0 bg-[#090d18]/85 backdrop-blur-xs flex items-center justify-center z-[2000] p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-[#0f1420] border border-[#c9a84c]/35 rounded-2xl p-6 sm:p-8 w-full max-w-md relative shadow-2xl"
-          >
-            <button
-              type="button"
-              aria-label="Close product detail modal"
-              onClick={() => setSelectedProductModal(null)}
-              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[#161d2e] border border-white/8 text-[#7a7d8a] hover:text-[#c9a84c] flex items-center justify-center cursor-pointer"
-            >
-              ✕
-            </button>
-            <div className="flex items-center gap-4 mb-4">
-              <div className="w-16 h-16 rounded-xl bg-[#161d2e] flex items-center justify-center text-4xl border border-white/8">
-                {selectedProductModal.emoji}
-              </div>
-              <div>
-                <div className="font-mono-code text-xs text-[#c9a84c]">
-                  {selectedProductModal.sku}
-                </div>
-                <h3 className="font-serif-display text-2xl font-bold">
-                  {selectedProductModal.name}
-                </h3>
-                <div className="text-xs text-[#7a7d8a]">{selectedProductModal.category}</div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 my-4 p-3.5 bg-[#161d2e] rounded-xl">
-              <div>
-                <div className="text-[0.68rem] text-[#7a7d8a]">Selling Price</div>
-                <div className="font-serif-display text-2xl font-bold text-[#c9a84c] font-mono-code">
-                  ₹{selectedProductModal.price.toLocaleString('en-IN')}
-                </div>
-              </div>
-              <div>
-                <div className="text-[0.68rem] text-[#7a7d8a]">Available Stock</div>
-                <div className="font-serif-display text-2xl font-bold text-[#3ecf8e] font-mono-code">
-                  {selectedProductModal.stock} units
-                </div>
-              </div>
-            </div>
-
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  handleRestockProduct(selectedProductModal.id, 30);
-                  setSelectedProductModal(null);
-                }}
-                className="flex-1 bg-[#c9a84c] hover:bg-[#e8c97a] text-[#090d18] font-bold py-2.5 rounded-lg text-xs cursor-pointer border-none"
-              >
-                + Restock 30 Units
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const prodName = selectedProductModal.name;
-                  setSelectedProductModal(null);
-                  openChatWithPrompt(
-                    `Optimize title, keywords, and pricing strategy for ${prodName} across Amazon and Flipkart.`
-                  );
-                }}
-                className="flex-1 bg-[#161d2e] border border-[#c9a84c]/35 text-[#c9a84c] hover:bg-[#c9a84c]/15 font-semibold py-2.5 rounded-lg text-xs cursor-pointer"
-              >
-                🤖 Ask AI to Optimize
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* MODAL: ADD OR EDIT A PRODUCT */}
+      {(showAddProductModal || products.some((p) => p.id === editProductId)) && (
+        <ProductForm
+          key={editProductId ?? 'new'}
+          product={showAddProductModal ? null : (products.find((p) => p.id === editProductId) ?? null)}
+          products={products}
+          onSave={handleSaveProduct}
+          onDelete={handleDeleteProduct}
+          onOpenListings={(id) => {
+            setEditProductId(null);
+            setMappingProductId(id);
+          }}
+          onClose={() => {
+            setShowAddProductModal(false);
+            setEditProductId(null);
+          }}
+        />
       )}
 
       {/* MODAL: PLATFORM SYNC INFO */}
@@ -2704,7 +2026,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </h3>
             <p className="text-xs text-[#a8aab8] leading-relaxed mb-4">
               {isFresh
-                ? 'Automatic sync isn\'t available yet. For now, download the listing file from Map & Export and add or import your orders.'
+                ? 'Automatic sync isn\'t available yet. For now, download the listing files from your product and add or import your orders.'
                 : 'This is a preview of how a connected marketplace will look. Nothing is syncing in the sample store.'}
             </p>
             <button
@@ -2756,10 +2078,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
             <p className="text-sm text-[#a8aab8] leading-relaxed mb-5">
               {isFresh
-                ? 'Your own products, orders and campaigns are kept safe. You can switch back at any time.'
+                ? 'Your own products, orders and ads are kept safe. You can switch back at any time.'
                 : ownStore
-                  ? 'Your own products, orders and campaigns will be right where you left them.'
-                  : 'This clears the sample products, orders and campaigns so you can add your own. You can load the sample store again at any time.'}
+                  ? 'Your own products, orders and ads will be right where you left them.'
+                  : 'This clears the sample products, orders and ads so you can add your own. You can load the sample store again at any time.'}
             </p>
             <div className="flex gap-2.5 justify-end">
               <button

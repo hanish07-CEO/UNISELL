@@ -14,7 +14,8 @@ export interface ProductItem {
   status: 'live' | 'draft';
   emoji: string;
   platforms: PlatformCode[];
-  aiForecast: string;
+  /** How long the stock should last. Sample products only; real ones are worked out from orders. */
+  coverText?: string;
   salesRevenue?: string;
   /** Other SKUs (lower case) this product uses on marketplaces, linked during an order import. */
   skuAliases?: string[];
@@ -119,21 +120,19 @@ export interface ForecastItem {
   id: string;
   product: string;
   detail: string;
-  actionLabel: string;
-  prompt?: string;
   borderColor: string;
 }
 
+/** An ad the seller runs themselves and logs here. */
 export interface CampaignItem {
   id: string;
   name: string;
-  categories: string;
-  platform: 'Amazon' | 'Flipkart' | 'Meesho' | 'ONDC' | 'Meta Ads';
-  spendK: number;
-  revenueK: number;
-  roas: number;
-  status: 'Live' | 'Paused' | 'Ended';
-  aiEnabled: boolean;
+  platform: OrderPlatform | 'Meta Ads' | 'Google Ads';
+  /** Start date, YYYY-MM-DD. */
+  date: string;
+  /** Both in rupees. Sales is unset until the seller knows it. */
+  spend: number;
+  sales?: number;
 }
 
 export interface ChatMessage {

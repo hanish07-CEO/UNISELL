@@ -18,6 +18,7 @@ Reply concisely (under 110 words) with Indian Rupees (₹) and actionable bullet
 
 const FRESH_STORE_CONTEXT = `You are UNISELL AI Assistant for an Indian seller who manages listings across Amazon India, Flipkart, Meesho and ONDC from UNISELL.
 Their store is new: use only the live store state given below and never invent sales, orders or revenue figures.
+You can only give advice. You cannot run ads, reorder stock, change listings or contact customers, so never say you did or will. AI in UNISELL writes listings and answers questions; the seller does the rest.
 Reply concisely (under 110 words) with Indian Rupees (₹) and actionable bullets.`;
 
 // Visitors on the home page don't have a store yet, so the AI answers about UNISELL itself.
@@ -562,60 +563,6 @@ Return ONLY JSON with exactly this shape (use the key "bullets" for every platfo
       }
     }
     res.status(503).json({ error: 'The AI could not write the listings right now. Please try again in a minute.' });
-  });
-
-  app.post('/api/ai-optimize-listing', async (req, res) => {
-    const { title = '', category: rawCategory = 'Ethnic Wear', price = '1599' } = req.body || {};
-    const category = String(rawCategory).slice(0, 60);
-    const cleanTitle = String(title).trim().slice(0, 200) || 'Handcrafted Ethnic Wear';
-    const basePrice = Math.max(99, parseInt(String(price), 10) || 1599);
-
-    const fallbackResult = {
-      optimizedTitle: `${cleanTitle} — Authentic Indian ${category} (Festive & Wedding Collection)`,
-      sku: `UNI-${String(category).slice(0, 3).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`,
-      recommendedPrice: basePrice,
-      meeshoPrice: Math.max(99, Math.round(basePrice * 0.88)),
-      hsnCode: category === 'Sarees' ? '5007' : '6204',
-      gstSlab: basePrice > 1000 ? '12% GST' : '5% GST',
-      highlights: [
-        `Amazon & Flipkart SEO title mapped with high-converting ${category.toLowerCase()} keywords`,
-        `Meesho zero-commission price point recommended at ₹${Math.max(99, Math.round(basePrice * 0.88))}`,
-        `ONDC network catalog schema & HSN ${category === 'Sarees' ? '5007' : '6204'} verified`,
-      ],
-    };
-
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-      res.json(fallbackResult);
-      return;
-    }
-
-    try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
-
-      const response = await callGeminiWithTimeout(
-        ai.models.generateContent({
-          model: 'gemini-3.1-flash-lite',
-          contents: `Generate an optimized Indian e-commerce marketplace title (under 90 chars) for product "${cleanTitle}" in category "${category}" priced at ₹${basePrice}. Return ONLY the optimized title text, nothing else.`,
-        }),
-        3800
-      );
-
-      const aiTitle = response.text?.trim().replace(/^["']|["']$/g, '');
-      res.json({
-        ...fallbackResult,
-        optimizedTitle: aiTitle && aiTitle.length > 8 ? aiTitle : fallbackResult.optimizedTitle,
-      });
-    } catch {
-      res.json(fallbackResult);
-    }
   });
 
   const distPath = path.join(__dirname, 'dist');
