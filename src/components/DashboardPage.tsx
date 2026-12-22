@@ -36,6 +36,7 @@ import { renderFormattedAIText } from './FloatingAIAssistant';
 
 interface DashboardPageProps {
   initialScreen?: DashboardScreen;
+  onScreenChange?: (screen: DashboardScreen) => void;
   user: UserProfile;
   onNavigate: (page: PageView) => void;
   onLogout: () => void;
@@ -61,11 +62,13 @@ const EmptyChartState: React.FC<{ title?: string; hint?: string }> = ({
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   initialScreen = 'overview',
+  onScreenChange,
   user,
   onNavigate,
   onLogout,
 }) => {
   const [activeScreen, setActiveScreen] = useState<DashboardScreen>(initialScreen);
+  useEffect(() => onScreenChange?.(activeScreen), [activeScreen]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Each account gets its own saved store in this browser.
